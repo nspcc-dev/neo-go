@@ -37,6 +37,7 @@ ProtocolConfiguration:
     Echidna: 0
     Faun: 19340000
     Gorgon: 20200000
+    Huyao: 21430000
 
 ApplicationConfiguration:
   SkipBlockVerification: false
