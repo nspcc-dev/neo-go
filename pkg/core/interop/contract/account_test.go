@@ -202,7 +202,11 @@ func TestCreateMultisigAccount_GasConsumed(t *testing.T) {
 		return w.Bytes(), syscallOffset
 	}
 
-	bc, acc := chain.NewSingle(t)
+	bc, acc := chain.NewSingleWithCustomConfig(t, func(cfg *config.Blockchain) {
+		cfg.Hardforks = map[string]uint32{
+			config.HFGorgon.String(): 0, // Huyao changes prices.
+		}
+	})
 	e := neotest.NewExecutor(t, bc, acc, acc)
 
 	for _, tc := range []struct {
