@@ -24,6 +24,8 @@ import (
 	"github.com/nspcc-dev/neo-go/pkg/smartcontract/trigger"
 	"github.com/nspcc-dev/neo-go/pkg/util"
 	"github.com/nspcc-dev/neo-go/pkg/vm"
+	"github.com/nspcc-dev/neo-go/pkg/vm/emit"
+	"github.com/nspcc-dev/neo-go/pkg/vm/opcode"
 	"github.com/nspcc-dev/neo-go/pkg/vm/stackitem"
 	"github.com/nspcc-dev/neo-go/pkg/vm/vmstate"
 	"github.com/nspcc-dev/neo-go/pkg/wallet"
@@ -151,6 +153,31 @@ func (e *Executor) NewAccount(t testing.TB, expectedGASBalance ...int64) Signer 
 	e.AddNewBlock(t, tx)
 	e.CheckHalt(t, tx.Hash())
 	return NewSingleSigner(acc)
+}
+
+// NewAccounts returns count new signers, each holding 100.0 GAS (or given amount is specified).
+// It advances the chain by one block per batch of up to 64 funding transfers.
+func (e *Executor) NewAccounts(t testing.TB, count int, expectedGASBalance ...int64) []Signer {
+	amount := int64(100_0000_0000)
+	if len(expectedGASBalance) != 0 {
+		amount = expectedGASBalance[0]
+	}
+	signers := make([]Signer, count)
+	const batchSize = 64
+	for start := 0; start < count; start += batchSize {
+		w := io.NewBufBinWriter()
+		for i := start; i < min(start+batchSize, count); i++ {
+			acc, err := wallet.NewAccount()
+			require.NoError(t, err)
+			signers[i] = NewSingleSigner(acc)
+			emit.AppCall(w.BinWriter, e.NativeHash(t, nativenames.Gas), "transfer", callflag.All,
+				e.Validator.ScriptHash(), signers[i].ScriptHash(), amount, nil)
+			emit.Opcodes(w.BinWriter, opcode.ASSERT)
+		}
+		require.NoError(t, w.Err)
+		e.InvokeScriptCheckHALT(t, w.Bytes(), []Signer{e.Validator})
+	}
+	return signers
 }
 
 // DeployContract compiles and deploys a contract to the bc. It also checks that

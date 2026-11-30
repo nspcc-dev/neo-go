@@ -59,7 +59,10 @@ func getTestVM(t testing.TB, bc *core.Blockchain, tx *transaction.Transaction) *
 }
 
 func newNativeContext(t testing.TB, name string) (*core.Blockchain, *interop.Context, *interop.HFSpecificContractMD) {
-	bc := newChain(t)
+	return newNativeContextForChain(t, newChain(t), name)
+}
+
+func newNativeContextForChain(t testing.TB, bc *core.Blockchain, name string) (*core.Blockchain, *interop.Context, *interop.HFSpecificContractMD) {
 	ic := getTestVM(t, bc, nil)
 	var md *interop.ContractMD
 	for _, c := range ic.Natives {
