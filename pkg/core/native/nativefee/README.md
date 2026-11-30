@@ -6,6 +6,7 @@ contract method prices.
 ## Content and format
 
 - `management_test.go` contains ContractManagement benchmark generators.
+- `neo_gas_test.go` contains NEP-17, GAS and NEO benchmark generators.
 - `bench_test.go` sets up native contract benchmark contexts.
 - `prices_test.go` measures the NOP baseline and writes the generated CSV files.
 - `benchmark_results/<contract>/<method>.csv` contains measurements for one
