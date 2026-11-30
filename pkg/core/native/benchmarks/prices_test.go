@@ -96,6 +96,10 @@ type depGenerator struct {
 }
 
 var staticGenerators = map[string]func(t *testing.T, nopNs float64) float64{
+	"NEP17.Symbol":                         genNEP17Symbol,
+	"NEP17.Decimals":                       genNEP17Decimals,
+	nativenames.Gas + ".Transfer":          genGASTransferFromDisk,
+	nativenames.Neo + ".Transfer":          genNEOTransferFromDisk,
 	nativenames.Management + ".IsContract": genManagementIsContract,
 }
 
