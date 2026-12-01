@@ -13,11 +13,8 @@ import (
 const (
 	maxPoolSize = 10000
 	connRetries = 3
-)
-
-var (
-	// Maximum waiting time before connection attempt.
-	tryMaxWait = time.Second / 2
+	// defaultTryMaxWait is the default maximum waiting time before connection attempt.
+	defaultTryMaxWait = time.Second / 2
 )
 
 // Discoverer is an interface that is responsible for maintaining
@@ -49,6 +46,7 @@ type DefaultDiscovery struct {
 	transport        Transporter
 	lock             sync.RWMutex
 	dialTimeout      time.Duration
+	tryMaxWait       time.Duration // Maximum waiting time before connection attempt.
 	badAddrs         map[string]bool
 	connectedAddrs   map[string]bool
 	handshakedAddrs  map[string]bool
@@ -71,6 +69,7 @@ func NewDefaultDiscovery(addrs []string, dt time.Duration, ts Transporter) *Defa
 		seeds:            seeds,
 		transport:        ts,
 		dialTimeout:      dt,
+		tryMaxWait:       defaultTryMaxWait,
 		badAddrs:         make(map[string]bool),
 		connectedAddrs:   make(map[string]bool),
 		handshakedAddrs:  make(map[string]bool),
@@ -304,7 +303,7 @@ func (d *DefaultDiscovery) updateNetSize() {
 }
 
 func (d *DefaultDiscovery) tryAddress(addr string) {
-	var tout = rand.Int64N(int64(tryMaxWait))
+	var tout = rand.Int64N(int64(d.tryMaxWait))
 	time.Sleep(time.Duration(tout)) // Have a sleep before working hard.
 	p, err := d.transport.Dial(addr, d.dialTimeout)
 	d.outstanding.Add(-1)
