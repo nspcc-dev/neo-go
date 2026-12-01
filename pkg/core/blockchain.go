@@ -3056,9 +3056,15 @@ func (bc *Blockchain) verifyAndPoolTx(t *transaction.Transaction, pool *mempool.
 // CalculateAttributesFee returns network fee for all transaction attributes that should be
 // paid according to native Policy.
 func (bc *Blockchain) CalculateAttributesFee(tx *transaction.Transaction) int64 {
+	return bc.calculateAttributesFeeInternal(bc.dao, tx)
+}
+
+// calculateAttributesFeeInternal is an internal representation of CalculateAttributesFee that
+// uses provided DAO to retrieve attribute fee from native Policy.
+func (bc *Blockchain) calculateAttributesFeeInternal(dao *dao.Simple, tx *transaction.Transaction) int64 {
 	var feeSum int64
 	for _, attr := range tx.Attributes {
-		base := bc.policy.GetAttributeFeeInternal(bc.dao, attr.Type)
+		base := bc.policy.GetAttributeFeeInternal(dao, attr.Type)
 		switch attr.Type {
 		case transaction.ConflictsT:
 			feeSum += base * int64(len(tx.Signers))
@@ -3497,7 +3503,7 @@ func (bc *Blockchain) verifyTxWitnesses(t *transaction.Transaction, block *block
 		maxVerificationGas = bc.policy.GetMaxVerificationGas(interopCtx.DAO)
 	)
 	if len(verificationFee) == 0 {
-		gasLimit = t.NetworkFee - int64(t.Size())*bc.FeePerByte() - bc.CalculateAttributesFee(t)
+		gasLimit = t.NetworkFee - int64(t.Size())*bc.policy.GetFeePerByteInternal(interopCtx.DAO) - bc.calculateAttributesFeeInternal(interopCtx.DAO, t)
 	} else {
 		gasLimit = verificationFee[0]
 	}
