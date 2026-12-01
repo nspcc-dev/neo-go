@@ -106,6 +106,7 @@ type depGenerator struct {
 }
 
 var staticGenerators = map[string]func(t *testing.T, nopNs float64) float64{
+	nativenames.Neo + ".Transfer":                       genNEOTransferFromDisk,
 	nativenames.Management + ".Destroy":                 genManagementDestroy,
 	nativenames.Management + ".GetMinimumDeploymentFee": genManagementGetMinimumDeploymentFee,
 	nativenames.Management + ".IsContract":              genManagementIsContract,

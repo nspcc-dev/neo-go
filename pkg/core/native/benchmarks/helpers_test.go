@@ -117,7 +117,10 @@ func newPriceContext(t testing.TB, bc *core.Blockchain, tx *transaction.Transact
 }
 
 func newNativeContext(t testing.TB, name string) (*core.Blockchain, *interop.Context, *interop.HFSpecificContractMD) {
-	bc := newPriceChain(t)
+	return newNativeContextForChain(t, newPriceChain(t), name)
+}
+
+func newNativeContextForChain(t testing.TB, bc *core.Blockchain, name string) (*core.Blockchain, *interop.Context, *interop.HFSpecificContractMD) {
 	ic := newPriceContext(t, bc, nil)
 	var md *interop.ContractMD
 	for _, c := range ic.Natives {
