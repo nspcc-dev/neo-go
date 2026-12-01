@@ -27,7 +27,7 @@ type MemCachedStore struct {
 	View IView
 	// closeView denotes whether the attached View should be closed on
 	// finalisation of this instance of MemCachedStore.
-	closeView bool
+	//closeView bool
 }
 
 type (
@@ -63,13 +63,12 @@ func NewMemCachedStore(lower Store) *MemCachedStore {
 // Finalize releases RO DB view occupied by the current private instance of
 // MemCachedStore.
 func (s *MemCachedStore) Finalize() error {
-	if s.closeView {
+	if s.View != nil {
 		err := s.View.Close()
 		if err != nil {
 			return fmt.Errorf("failed to close DB view: %w", err)
 		}
 		s.View = nil
-		s.closeView = false
 	}
 	return nil
 }
@@ -101,7 +100,6 @@ func NewPrivateMemCachedStoreWithView(lower Store) *MemCachedStore {
 	}
 	s := NewPrivateMemCachedStore(lower)
 	s.View = view
-	s.closeView = true
 	return s
 }
 
@@ -475,16 +473,17 @@ func (s *MemCachedStore) PersistPrivate(private ...*MemCachedStore) int {
 	for i, p := range private {
 		if !p.private {
 			panic(fmt.Sprintf("memcached store %d is not private", i)) // program bug
-		}
+		} /* // Not an option anymore, lower store is changed by BC persisting routine every persist.
 		if p.ps.(*MemCachedStore) != s {
 			panic(fmt.Sprintf("persistent layer mismatch for memcached store %d", i)) // program bug
-		}
+		}*/
 		keys += len(p.mem) + len(p.stor)
-	}
-	// TODO: move under lock?
-	for _, p := range private {
-		_ = p.Finalize() // TODO: err
-	}
+	} /*
+		// TODO: kludge;
+		private[0].Finalize()
+		for _, p := range private {
+			_ = p.Finalize() // TODO: err
+		}*/
 	if keys == 0 {
 		return 0
 	}
@@ -512,6 +511,7 @@ func (s *MemCachedStore) persist(isSync bool) (int, error) {
 		if err != nil {
 			return 0, err
 		}
+		// For private stores it's OK to erase these maps since no one will use them after persist.
 		s.mem = nil
 		s.stor = nil
 		return keys, nil
@@ -544,20 +544,23 @@ func (s *MemCachedStore) persist(isSync bool) (int, error) {
 	if !isSync {
 		s.mut.Lock()
 	}
-	if err == nil {
-		// tempstore.mem and tempstore.del are completely flushed now
-		// to tempstore.ps, so all KV pairs are the same and this
-		// substitution has no visible effects.
-		s.ps = tempstore.ps // here we should use some flag to preserve copy (?) of KVs in case if pending read tx still needs it
-	} else {
-		// We're toast. We'll try to still keep proper state, but OOM
-		// killer will get to us eventually.
-		maps.Copy(tempstore.mem, s.mem)
-		maps.Copy(tempstore.stor, s.stor)
-		s.ps = tempstore.ps
-		s.mem = tempstore.mem
-		s.stor = tempstore.stor
-	}
+	//if err == nil {
+	/*
+			// tempstore.mem and tempstore.del are completely flushed now
+			// to tempstore.ps, so all KV pairs are the same and this
+			// substitution has no visible effects.
+			s.ps = tempstore.ps // here we should use some flag to preserve copy (?) of KVs in case if pending read tx still needs it
+
+		} else {
+	*/
+	// We're toast. We'll try to still keep proper state, but OOM
+	// killer will get to us eventually.
+	maps.Copy(tempstore.mem, s.mem)
+	maps.Copy(tempstore.stor, s.stor)
+	s.ps = tempstore.ps
+	s.mem = tempstore.mem
+	s.stor = tempstore.stor
+	//}
 	s.mut.Unlock()
 	return keys, err
 }

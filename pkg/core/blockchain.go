@@ -482,7 +482,7 @@ func NewBlockchain(s storage.Store, cfg config.Blockchain, log *zap.Logger, newN
 
 	bc.persistCond = sync.NewCond(&bc.lock)
 	bc.gcBlockTimes, _ = lru.New[uint32, uint64](defaultBlockTimesCache) // Never errors for positive size
-	bc.stateRoot = stateroot.NewModule(cfg, bc.VerifyWitness, bc.log, bc.dao.Store)
+	bc.stateRoot = stateroot.NewModule(cfg, bc.VerifyWitness, bc.log, bc.dao.Store.Load())
 	bc.designate.SetStateRootService(bc.stateRoot)
 
 	if err := bc.init(); err != nil {
@@ -674,7 +674,8 @@ func (bc *Blockchain) init() error {
 	}
 
 	// Check whether StateChangeState stage is in the storage and continue interrupted state jump / state reset if so.
-	stateChStage, err := bc.dao.Store.Get([]byte{byte(storage.SYSStateChangeStage)})
+	store := bc.dao.Store.Load()
+	stateChStage, err := store.Get([]byte{byte(storage.SYSStateChangeStage)})
 	if err == nil {
 		if len(stateChStage) != 1 {
 			return fmt.Errorf("invalid state jump stage format")
@@ -702,7 +703,7 @@ func (bc *Blockchain) init() error {
 	bc.blockHeight = bHeight
 	bc.persistedHeight = bHeight
 
-	bc.dao.Store.Seek(storage.SeekRange{
+	store.Seek(storage.SeekRange{
 		Prefix: []byte{byte(storage.IXHeaderHashList)},
 	}, func(k, _ []byte) bool {
 		bc.gcLastUntraceableBlockHeight = binary.BigEndian.Uint32(k[1:])
@@ -790,10 +791,11 @@ func (bc *Blockchain) jumpToStateInternal(p uint32, stage stateChangeStage) erro
 	start := time.Now()
 
 	jumpStageKey := []byte{byte(storage.SYSStateChangeStage)}
+	store := bc.dao.Store.Load()
 	switch stage {
 	case none:
-		bc.dao.Store.Put(jumpStageKey, []byte{byte(stateJumpStarted)})
-		_, err := bc.dao.Store.Persist()
+		store.Put(jumpStageKey, []byte{byte(stateJumpStarted)})
+		_, err := store.Persist()
 		if err != nil {
 			return fmt.Errorf("failed to persist %d stage of state jump: %w", none, err)
 		}
@@ -808,8 +810,8 @@ func (bc *Blockchain) jumpToStateInternal(p uint32, stage stateChangeStage) erro
 		bc.dao.PutVersion(v)
 		bc.persistent.Version = v
 
-		bc.dao.Store.Put(jumpStageKey, []byte{byte(newStorageItemsAdded)})
-		_, err = bc.dao.Store.Persist()
+		store.Put(jumpStageKey, []byte{byte(newStorageItemsAdded)})
+		_, err = store.Persist()
 		if err != nil {
 			return fmt.Errorf("failed to persist %d stage of state jump: %w", stateJumpStarted, err)
 		}
@@ -818,9 +820,9 @@ func (bc *Blockchain) jumpToStateInternal(p uint32, stage stateChangeStage) erro
 	case newStorageItemsAdded:
 		cache := bc.dao.GetPrivate()
 		prefix := statesync.TemporaryPrefix(bc.dao.Version.StoragePrefix)
-		bc.dao.Store.Seek(storage.SeekRange{Prefix: []byte{byte(prefix)}}, func(k, _ []byte) bool {
+		store.Seek(storage.SeekRange{Prefix: []byte{byte(prefix)}}, func(k, _ []byte) bool {
 			// #1468, but don't need to copy here, because it is done by Store.
-			cache.Store.Delete(k)
+			store.Delete(k)
 			return true
 		})
 
@@ -850,8 +852,8 @@ func (bc *Blockchain) jumpToStateInternal(p uint32, stage stateChangeStage) erro
 			}
 			prefixes := []byte{byte(storage.STNEP11Transfers), byte(storage.STNEP17Transfers), byte(storage.STTokenTransferInfo)}
 			for i := range prefixes {
-				cache.Store.Seek(storage.SeekRange{Prefix: prefixes[i : i+1]}, func(k, v []byte) bool {
-					cache.Store.Delete(k)
+				store.Seek(storage.SeekRange{Prefix: prefixes[i : i+1]}, func(k, v []byte) bool {
+					store.Delete(k)
 					return true
 				})
 			}
@@ -862,12 +864,12 @@ func (bc *Blockchain) jumpToStateInternal(p uint32, stage stateChangeStage) erro
 			return fmt.Errorf("failed to get current block: %w", err)
 		}
 		cache.StoreAsCurrentBlock(block)
-		cache.Store.Put(jumpStageKey, []byte{byte(staleBlocksRemoved)})
+		store.Put(jumpStageKey, []byte{byte(staleBlocksRemoved)})
 		_, err = cache.Persist()
 		if err != nil {
 			return fmt.Errorf("failed to persist old items removal: %w", err)
 		}
-		_, err = bc.dao.Store.Persist()
+		_, err = store.Persist()
 		if err != nil {
 			return fmt.Errorf("failed to persist %d stage of state jump: %w", newStorageItemsAdded, err)
 		}
@@ -896,9 +898,9 @@ func (bc *Blockchain) jumpToStateInternal(p uint32, stage stateChangeStage) erro
 		Root:  root,
 	})
 
-	bc.dao.Store.Delete(jumpStageKey)
-	bc.dao.Store.Delete([]byte{byte(storage.SYSStateSyncCheckpoint)})
-	_, err := bc.dao.Store.Persist()
+	store.Delete(jumpStageKey)
+	store.Delete([]byte{byte(storage.SYSStateSyncCheckpoint)})
+	_, err := store.Persist()
 	if err != nil {
 		return fmt.Errorf("failed to persist %d stage of state jump: %w", staleBlocksRemoved, err)
 	}
@@ -1044,9 +1046,10 @@ func (bc *Blockchain) resetStateInternal(height uint32, stage stateChangeStage) 
 	}()
 
 	resetStageKey := []byte{byte(storage.SYSStateChangeStage)}
+	store := upperCache.Store.Load()
 	switch stage {
 	case none:
-		upperCache.Store.Put(resetStageKey, []byte{stateResetBit | byte(stateJumpStarted)})
+		store.Put(resetStageKey, []byte{stateResetBit | byte(stateJumpStarted)})
 		// Technically, there's no difference between Persist() and PersistSync() for the private
 		// MemCached storage, but we'd better use the sync version in case of some further code changes.
 		_, uerr := upperCache.PersistSync()
@@ -1054,6 +1057,7 @@ func (bc *Blockchain) resetStateInternal(height uint32, stage stateChangeStage) 
 			panic(uerr)
 		}
 		upperCache = cache.GetPrivate()
+		store = upperCache.Store.Load()
 		persistCh <- func(persistedKeys int, err error) error {
 			if err != nil {
 				return fmt.Errorf("failed to persist state reset start marker to the DB: %w", err)
@@ -1092,6 +1096,7 @@ func (bc *Blockchain) resetStateInternal(height uint32, stage stateChangeStage) 
 					panic(uerr)
 				}
 				upperCache = cache.GetPrivate()
+				store = upperCache.Store.Load()
 				persistCh <- func(persistedKeys int, err error) error {
 					if err != nil {
 						return fmt.Errorf("failed to persist intermediate batch of removed blocks, transactions and AERs: %w", err)
@@ -1106,7 +1111,7 @@ func (bc *Blockchain) resetStateInternal(height uint32, stage stateChangeStage) 
 				p = time.Now()
 			}
 		}
-		upperCache.Store.Put(resetStageKey, []byte{stateResetBit | byte(staleBlocksRemoved)})
+		store.Put(resetStageKey, []byte{stateResetBit | byte(staleBlocksRemoved)})
 		batchCnt++
 		bc.log.Info("last batch of removed blocks, transactions and AERs is collected",
 			zap.Int("batch", batchCnt),
@@ -1120,6 +1125,7 @@ func (bc *Blockchain) resetStateInternal(height uint32, stage stateChangeStage) 
 			panic(uerr)
 		}
 		upperCache = cache.GetPrivate()
+		store = upperCache.Store.Load()
 		persistCh <- func(persistedKeys int, err error) error {
 			if err != nil {
 				return fmt.Errorf("failed to persist last batch of removed blocks, transactions ans AERs: %w", err)
@@ -1143,7 +1149,7 @@ func (bc *Blockchain) resetStateInternal(height uint32, stage stateChangeStage) 
 		if bc.config.RemoveUntraceableBlocks {
 			mode |= mpt.ModeGCFlag
 		}
-		trieStore := mpt.NewTrieStore(sr.Root, mode, upperCache.Store)
+		trieStore := mpt.NewTrieStore(sr.Root, mode, store)
 		oldStoragePrefix := v.StoragePrefix
 		newStoragePrefix := statesync.TemporaryPrefix(oldStoragePrefix)
 
@@ -1164,6 +1170,7 @@ func (bc *Blockchain) resetStateInternal(height uint32, stage stateChangeStage) 
 					panic(uerr)
 				}
 				upperCache = cache.GetPrivate()
+				store = upperCache.Store.Load()
 				persistCh <- func(persistedKeys int, err error) error {
 					if err != nil {
 						return fmt.Errorf("failed to persist intermediate batch of contract storage items: %w", err)
@@ -1178,7 +1185,7 @@ func (bc *Blockchain) resetStateInternal(height uint32, stage stateChangeStage) 
 			}
 			// May safely omit KV copying.
 			k[0] = byte(newStoragePrefix)
-			upperCache.Store.Put(k, v)
+			store.Put(k, v)
 			cnt++
 			storageItmsCnt++
 
@@ -1186,7 +1193,7 @@ func (bc *Blockchain) resetStateInternal(height uint32, stage stateChangeStage) 
 		})
 		trieStore.Close()
 
-		upperCache.Store.Put(resetStageKey, []byte{stateResetBit | byte(newStorageItemsAdded)})
+		store.Put(resetStageKey, []byte{stateResetBit | byte(newStorageItemsAdded)})
 		batchCnt++
 		persistBatch := batchCnt
 		bc.log.Info("last batch of contract storage items is collected", zap.Int("batch", batchCnt), zap.Duration("took", time.Since(p)))
@@ -1199,6 +1206,7 @@ func (bc *Blockchain) resetStateInternal(height uint32, stage stateChangeStage) 
 			panic(uerr)
 		}
 		upperCache = cache.GetPrivate()
+		store = upperCache.Store.Load()
 		persistCh <- func(persistedKeys int, err error) error {
 			if err != nil {
 				return fmt.Errorf("failed to persist contract storage items and IDs changes to the DB: %w", err)
@@ -1226,7 +1234,7 @@ func (bc *Blockchain) resetStateInternal(height uint32, stage stateChangeStage) 
 		cache.Version = v
 		bc.persistent.Version = v
 
-		upperCache.Store.Put(resetStageKey, []byte{stateResetBit | byte(headersReset)})
+		store.Put(resetStageKey, []byte{stateResetBit | byte(headersReset)})
 		bc.log.Info("headers information is reset", zap.Duration("took", time.Since(p)))
 
 		persistStart := time.Now()
@@ -1235,6 +1243,7 @@ func (bc *Blockchain) resetStateInternal(height uint32, stage stateChangeStage) 
 			panic(uerr)
 		}
 		upperCache = cache.GetPrivate()
+		store = upperCache.Store.Load()
 		persistCh <- func(persistedKeys int, err error) error {
 			if err != nil {
 				return fmt.Errorf("failed to persist headers changes to the DB: %w", err)
@@ -1247,7 +1256,7 @@ func (bc *Blockchain) resetStateInternal(height uint32, stage stateChangeStage) 
 	case headersReset:
 		// Reset MPT.
 		bc.log.Debug("trying to reset state root information and NEP transfers")
-		err = bc.stateRoot.ResetState(height, upperCache.Store)
+		err = bc.stateRoot.ResetState(height, store)
 		if err != nil {
 			return fmt.Errorf("failed to rollback MPT state: %w", err)
 		}
@@ -1258,7 +1267,7 @@ func (bc *Blockchain) resetStateInternal(height uint32, stage stateChangeStage) 
 			return fmt.Errorf("failed to strip transfer log / transfer info: %w", err)
 		}
 
-		upperCache.Store.Put(resetStageKey, []byte{stateResetBit | byte(transfersReset)})
+		store.Put(resetStageKey, []byte{stateResetBit | byte(transfersReset)})
 		bc.log.Info("state root information and NEP transfers are reset", zap.Duration("took", time.Since(p)))
 
 		persistStart := time.Now()
@@ -1267,6 +1276,7 @@ func (bc *Blockchain) resetStateInternal(height uint32, stage stateChangeStage) 
 			panic(uerr)
 		}
 		upperCache = cache.GetPrivate()
+		store = upperCache.Store.Load()
 		persistCh <- func(persistedKeys int, err error) error {
 			if err != nil {
 				return fmt.Errorf("failed to persist contract storage items changes to the DB: %w", err)
@@ -1300,9 +1310,9 @@ func (bc *Blockchain) resetStateInternal(height uint32, stage stateChangeStage) 
 	p = time.Now()
 
 	bc.log.Debug("trying to remove state reset point")
-	upperCache.Store.Delete(resetStageKey)
+	store.Delete(resetStageKey)
 	// Unlike the state jump, state sync point must be removed as we have complete state for this height.
-	upperCache.Store.Delete([]byte{byte(storage.SYSStateSyncPoint)})
+	store.Delete([]byte{byte(storage.SYSStateSyncPoint)})
 	bc.log.Info("state reset point is removed", zap.Duration("took", time.Since(p)))
 
 	persistStart := time.Now()
@@ -1310,6 +1320,7 @@ func (bc *Blockchain) resetStateInternal(height uint32, stage stateChangeStage) 
 	if uerr != nil {
 		panic(uerr)
 	}
+	store = upperCache.Store.Load()
 	persistCh <- func(persistedKeys int, err error) error {
 		if err != nil {
 			return fmt.Errorf("failed to persist state reset stage to DAO: %w", err)
@@ -1389,7 +1400,7 @@ func (bc *Blockchain) Run() {
 		if _, err := bc.persist(); err != nil {
 			bc.log.Warn("failed to persist", zap.Error(err))
 		}
-		if err := bc.dao.Store.Close(); err != nil {
+		if err := bc.dao.Store.Load().Close(); err != nil {
 			bc.log.Warn("failed to close db", zap.Error(err))
 		}
 		bc.isRunning.Store(false)
@@ -1465,10 +1476,11 @@ func (bc *Blockchain) tryRunGC(oldHeight uint32) time.Duration {
 func (bc *Blockchain) resetTransfers(cache *dao.Simple, height uint32) error {
 	// Completely remove transfer info, updating it takes too much effort. We'll gather new
 	// transfer info on-the-fly later.
-	cache.Store.Seek(storage.SeekRange{
+	store := cache.Store.Load()
+	store.Seek(storage.SeekRange{
 		Prefix: []byte{byte(storage.STTokenTransferInfo)},
 	}, func(k, v []byte) bool {
-		cache.Store.Delete(k)
+		store.Delete(k)
 		return true
 	})
 
@@ -1484,7 +1496,7 @@ func (bc *Blockchain) resetTransfers(cache *dao.Simple, height uint32) error {
 			seekErr         error
 		)
 
-		cache.Store.Seek(storage.SeekRange{
+		store.Seek(storage.SeekRange{
 			Prefix:    prefixes[i : i+1],
 			Backwards: false, // From oldest to newest batch.
 		}, func(k, v []byte) bool {
@@ -1502,7 +1514,7 @@ func (bc *Blockchain) resetTransfers(cache *dao.Simple, height uint32) error {
 				trInfo = nil
 				removeFollowing = false
 			} else if removeFollowing {
-				cache.Store.Delete(bytes.Clone(k))
+				store.Delete(bytes.Clone(k))
 				return seekErr == nil
 			}
 
@@ -1549,9 +1561,9 @@ func (bc *Blockchain) resetTransfers(cache *dao.Simple, height uint32) error {
 			}
 			if newBatchSize > 0 {
 				v[0] = newBatchSize
-				cache.Store.Put(k, v[:bytesRead])
+				store.Put(k, v[:bytesRead])
 			} else {
-				cache.Store.Delete(k)
+				store.Delete(k)
 				removeFollowing = true
 			}
 			return seekErr == nil
@@ -2080,6 +2092,7 @@ func (bc *Blockchain) storeBlock(block *block.Block, txpool *mempool.Pool) error
 		// Release goroutines, don't care about errors, we already have one.
 		close(aerchan)
 		var _ = <-aerdone
+		// TODO: every error implies missing cache finalisation; complete it.
 		return fmt.Errorf("onPersist failed: %w", err)
 	}
 	appExecResults = append(appExecResults, aer)
@@ -2140,8 +2153,9 @@ func (bc *Blockchain) storeBlock(block *block.Block, txpool *mempool.Pool) error
 	appExecResults = append(appExecResults, aer)
 	aerchan <- aer
 	close(aerchan)
-	b := mpt.MapToMPTBatch(cache.Store.GetStorageChanges())
-	mpt, sr, err := bc.stateRoot.AddMPTBatch(block.Index, b, cache.Store)
+	store := cache.Store.Load()
+	b := mpt.MapToMPTBatch(store.GetStorageChanges())
+	mpt, sr, err := bc.stateRoot.AddMPTBatch(block.Index, b, store)
 	if err != nil {
 		// Release goroutines, don't care about errors, we already have one.
 		var _ = <-aerdone
@@ -2181,6 +2195,7 @@ func (bc *Blockchain) storeBlock(block *block.Block, txpool *mempool.Pool) error
 	// the persisting routine can't take the DB write lock.
 	//_ = cache.Store.Finalize()
 	//aerCache.Store.View = nil // TODO: @roman-khimov, hide this finalization under DAO-bound methods?
+	_ = cache.Store.Load().Finalize() // finalize only this instance for now since they share View. Kludge; rework it.
 	if aererr != nil {
 		return aererr
 	}
@@ -2190,14 +2205,15 @@ func (bc *Blockchain) storeBlock(block *block.Block, txpool *mempool.Pool) error
 	// it's too easy to OOM otherwise. Keep in mind that this check can't
 	// be perfect, so some tolerance (accepting more) is OK to have.
 	var persistVelocity = bc.keysPerPersist.Load()
-	for persistVelocity != 0 && uint32(bc.dao.Store.Len()) > persistVelocity*4 {
+	mainStore := bc.dao.Store.Load()
+	for persistVelocity != 0 && uint32(mainStore.Len()) > persistVelocity*4 {
 		bc.persistCond.Wait()
 	}
 
 	// No finalization is needed since it's performed by PersistPrivate.
 	_ = bc.dao.PersistPrivate(aerCache, cache)
 
-	mpt.Store = bc.dao.Store
+	mpt.Store = mainStore
 	bc.stateRoot.UpdateCurrentLocal(mpt, sr)
 	bc.topBlock.Store(block)
 	atomic.StoreUint32(&bc.blockHeight, block.Index)
@@ -2885,7 +2901,15 @@ func (bc *Blockchain) CalculateClaimable(acc util.Uint160, endHeight uint32) (*b
 	if err != nil {
 		return nil, err
 	}
-	ic := bc.newInteropContext(trigger.Application, bc.dao, nextBlock, nil)
+	// TODO: an alternative is to pass flag to newInteropContext to create view on cache wrapping.
+	// newInteropContext can't so this unconditionally because storeBlock also uses it and it needs
+	// a single view for the whole storeBlock lifetime. For now, newInteropContext uses private wrapper
+	// over cache; this private wrapper inherits View and IC finalizes it.
+	cache := bc.dao.GetPrivateWithView()
+	ic := bc.newInteropContext(trigger.Application, cache, nextBlock, nil)
+	ic.RegisterPostCancelFunc(func() {
+		_ = cache.Store.Load().Finalize()
+	})
 	defer ic.Finalize()
 	return bc.neo.CalculateBonus(ic, acc, endHeight)
 }
@@ -3309,7 +3333,15 @@ func (bc *Blockchain) GetTestVM(t trigger.Type, tx *transaction.Transaction, b *
 			return nil, fmt.Errorf("failed to create fake block for height %d: %w", h, err)
 		}
 	}
-	systemInterop := bc.newInteropContext(t, bc.dao, b, tx)
+	// TODO: an alternative is to pass flag to newInteropContext to create view on cache wrapping.
+	// newInteropContext can't so this unconditionally because storeBlock also uses it and it needs
+	// a single view for the whole storeBlock lifetime. For now, newInteropContext uses private wrapper
+	// over cache; this private wrapper inherits View and IC finalizes it.
+	cache := bc.dao.GetPrivateWithView()
+	systemInterop := bc.newInteropContext(t, cache, b, tx)
+	systemInterop.RegisterPostCancelFunc(func() {
+		_ = cache.Store.Load().Finalize()
+	})
 	_ = systemInterop.SpawnVM() // All the other code suppose that the VM is ready.
 	return systemInterop, nil
 }
@@ -3338,7 +3370,8 @@ func (bc *Blockchain) GetTestHistoricVM(t trigger.Type, tx *transaction.Transact
 	if err != nil {
 		return nil, fmt.Errorf("failed to retrieve stateroot for height %d: %w", b.Index, err)
 	}
-	s := mpt.NewTrieStore(sr.Root, mode, storage.NewPrivateMemCachedStore(bc.dao.Store)) // TODO: @roman-khimov, use WithView and finalize this view on IC finalization?
+	cache := storage.NewPrivateMemCachedStoreWithView(bc.dao.Store.Load())
+	s := mpt.NewTrieStore(sr.Root, mode, cache)
 	dTrie := dao.NewSimple(s, bc.config.StateRootInHeader)
 	dTrie.Version = bc.dao.Version
 	// Initialize native cache before passing DAO to interop context constructor, because
@@ -3347,7 +3380,12 @@ func (bc *Blockchain) GetTestHistoricVM(t trigger.Type, tx *transaction.Transact
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize native cache backed by historic DAO: %w", err)
 	}
+	// newInteropContext uses private wrapper over dTrie; this private wrapper
+	// inherits dTrie's View and IC will finalize it in its own finalizer.
 	systemInterop := bc.newInteropContext(t, dTrie, b, tx)
+	systemInterop.RegisterPostCancelFunc(func() {
+		_ = cache.Finalize()
+	})
 	_ = systemInterop.SpawnVM() // All the other code suppose that the VM is ready.
 	return systemInterop, nil
 }
@@ -3459,7 +3497,15 @@ func (bc *Blockchain) InitVerificationContext(ic *interop.Context, hash util.Uin
 // the amount of GAS consumed during verification and an error. It does not cup
 // the provided gas value with the Policy-managed max verification gas limit.
 func (bc *Blockchain) VerifyWitness(h util.Uint160, c hash.Hashable, w *transaction.Witness, gas int64) (int64, error) {
-	ic := bc.newInteropContext(trigger.Verification, bc.dao, nil, nil)
+	// TODO: an alternative is to pass flag to newInteropContext to create view on cache wrapping.
+	// newInteropContext can't so this unconditionally because storeBlock also uses it and it needs
+	// a single view for the whole storeBlock lifetime. For now, newInteropContext uses private wrapper
+	// over cache; this private wrapper inherits View and IC finalizes it.
+	cache := bc.dao.GetPrivateWithView()
+	ic := bc.newInteropContext(trigger.Verification, cache, nil, nil)
+	ic.RegisterPostCancelFunc(func() {
+		_ = cache.Store.Load().Finalize()
+	})
 	ic.Container = c
 	if tx, ok := c.(*transaction.Transaction); ok {
 		ic.Tx = tx
@@ -3508,7 +3554,15 @@ func (bc *Blockchain) verifyHashAgainstScript(hash util.Uint160, witness *transa
 // verification.
 // Golang implementation of VerifyWitnesses method in C# (https://github.com/neo-project/neo/blob/master/neo/SmartContract/Helper.cs#L87).
 func (bc *Blockchain) verifyTxWitnesses(t *transaction.Transaction, block *block.Block, isPartialTx bool, verificationFee ...int64) error {
-	interopCtx := bc.newInteropContext(trigger.Verification, bc.dao, block, t)
+	// TODO: an alternative is to pass flag to newInteropContext to create view on cache wrapping.
+	// newInteropContext can't so this unconditionally because storeBlock also uses it and it needs
+	// a single view for the whole storeBlock lifetime. For now, newInteropContext uses private wrapper
+	// over cache; this private wrapper inherits View and IC finalizes it.
+	cache := bc.dao.GetPrivateWithView()
+	interopCtx := bc.newInteropContext(trigger.Verification, cache, block, t)
+	interopCtx.RegisterPostCancelFunc(func() {
+		_ = cache.Store.Load().Finalize()
+	})
 	var (
 		gasLimit           int64
 		maxVerificationGas = bc.policy.GetMaxVerificationGas(interopCtx.DAO)

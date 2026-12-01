@@ -11,6 +11,7 @@ import (
 	"maps"
 	"math/big"
 	"sync"
+	"sync/atomic"
 
 	"github.com/nspcc-dev/neo-go/pkg/config/limits"
 	"github.com/nspcc-dev/neo-go/pkg/core/block"
@@ -45,7 +46,8 @@ const conflictRecordValueLen = 1 + 4
 // Simple is memCached wrapper around DB, simple DAO implementation.
 type Simple struct {
 	Version Version
-	Store   *storage.MemCachedStore
+	Store   atomic.Pointer[storage.MemCachedStore]
+	backend storage.Store // initial backend store.
 
 	nativeCacheLock sync.RWMutex
 	nativeCache     map[int32]NativeContractCache
@@ -71,30 +73,33 @@ type NativeContractCache interface {
 
 // NewSimple creates a new simple dao using the provided backend store.
 func NewSimple(backend storage.Store, stateRootInHeader bool) *Simple {
-	st := storage.NewMemCachedStore(backend)
-	return newSimple(st, stateRootInHeader)
+	st := storage.NewMemCachedStore(backend) // todo: somehoww need to create another store using the _same_ backend after every persist
+	s := newSimple(st, stateRootInHeader)
+	s.backend = backend
+	return s
 }
 
 func newSimple(st *storage.MemCachedStore, stateRootInHeader bool) *Simple {
-	return &Simple{
+	s := &Simple{
 		Version: Version{
 			StoragePrefix:     storage.STStorage,
 			StateRootInHeader: stateRootInHeader,
 		},
-		Store:       st,
 		nativeCache: make(map[int32]NativeContractCache),
 	}
+	s.Store.Store(st)
+	return s
 }
 
 // GetBatch returns the currently accumulated DB changeset.
 func (dao *Simple) GetBatch() *storage.MemBatch {
-	return dao.Store.GetBatch()
+	return dao.Store.Load().GetBatch()
 }
 
 // GetWrapped returns a new DAO instance with another layer of wrapped
 // MemCachedStore around the current DAO Store.
 func (dao *Simple) GetWrapped() *Simple {
-	d := NewSimple(dao.Store, dao.Version.StateRootInHeader)
+	d := NewSimple(dao.Store.Load(), dao.Version.StateRootInHeader)
 	d.Version = dao.Version
 	d.nativeCachePS = dao
 	return d
@@ -103,7 +108,7 @@ func (dao *Simple) GetWrapped() *Simple {
 // GetPrivate returns a new DAO instance with another layer of private
 // MemCachedStore around the current DAO Store.
 func (dao *Simple) GetPrivate() *Simple {
-	return dao.getPrivate(storage.NewPrivateMemCachedStore(dao.Store))
+	return dao.getPrivate(storage.NewPrivateMemCachedStore(dao.Store.Load()))
 }
 
 // GetPrivateWithView is similar to GetPrivate, but the returned DAO opens a
@@ -113,16 +118,20 @@ func (dao *Simple) GetPrivate() *Simple {
 // the opened view via Store.Finalize once this instance of DAO is no longer
 // needed.
 func (dao *Simple) GetPrivateWithView() *Simple {
-	return dao.getPrivate(storage.NewPrivateMemCachedStoreWithView(dao.Store))
+	return dao.getPrivate(storage.NewPrivateMemCachedStoreWithView(dao.Store.Load()))
 }
 
 // GetPrivates returns two brand new DAO instances both with another layer of
 // private MemCachedStore around the current DAO Store. They share the same
 // view to the underlying DB.
 func (dao *Simple) GetPrivates() (*Simple, *Simple) {
-	p1 := dao.getPrivate(storage.NewPrivateMemCachedStoreWithView(dao.Store))
-	p2 := dao.getPrivate(storage.NewPrivateMemCachedStore(dao.Store))
-	p2.Store.View = p1.Store.View
+	lower := dao.Store.Load()
+	cache1 := storage.NewPrivateMemCachedStoreWithView(lower)
+	cache2 := storage.NewPrivateMemCachedStore(lower)
+	cache2.View = cache1.View
+	p1 := dao.getPrivate(cache1)
+	p2 := dao.getPrivate(cache2)
+	// p2.Store.Store(p1.Store.Load())
 	return p1, p2
 }
 
@@ -133,7 +142,7 @@ func (dao *Simple) getPrivate(st *storage.MemCachedStore) *Simple {
 		dataBuf: dao.dataBuf,
 		serCtx:  dao.serCtx,
 	} // Inherit everything...
-	d.Store = st // except storage, wrap another layer.
+	d.Store.Store(st) // except storage, wrap another layer.
 	d.private = true
 	d.nativeCachePS = dao
 	// Do not inherit cache from nativeCachePS; instead should create clear map:
@@ -147,7 +156,7 @@ func (dao *Simple) getPrivate(st *storage.MemCachedStore) *Simple {
 
 // GetAndDecode performs get operation and decoding with serializable structures.
 func (dao *Simple) GetAndDecode(entity io.Serializable, key []byte) error {
-	entityBytes, err := dao.Store.Get(key)
+	entityBytes, err := dao.Store.Load().Get(key)
 	if err != nil {
 		return err
 	}
@@ -162,7 +171,7 @@ func (dao *Simple) putWithBuffer(entity io.Serializable, key []byte, buf *io.Buf
 	if buf.Err != nil {
 		return buf.Err
 	}
-	dao.Store.Put(key, buf.Bytes())
+	dao.Store.Load().Put(key, buf.Bytes())
 	return nil
 }
 
@@ -219,7 +228,7 @@ func (dao *Simple) SeekNEP17TransferLog(acc util.Uint160, newestTimestamp uint64
 	key := dao.getTokenTransferLogKey(acc, newestTimestamp, 0, false)
 	prefixLen := 1 + util.Uint160Size
 	var seekErr error
-	dao.Store.Seek(storage.SeekRange{
+	dao.Store.Load().Seek(storage.SeekRange{
 		Prefix:    key[:prefixLen],
 		Start:     key[prefixLen : prefixLen+8],
 		Backwards: true,
@@ -241,7 +250,7 @@ func (dao *Simple) SeekNEP11TransferLog(acc util.Uint160, newestTimestamp uint64
 	key := dao.getTokenTransferLogKey(acc, newestTimestamp, 0, true)
 	prefixLen := 1 + util.Uint160Size
 	var seekErr error
-	dao.Store.Seek(storage.SeekRange{
+	dao.Store.Load().Seek(storage.SeekRange{
 		Prefix:    key[:prefixLen],
 		Start:     key[prefixLen : prefixLen+8],
 		Backwards: true,
@@ -259,7 +268,7 @@ func (dao *Simple) SeekNEP11TransferLog(acc util.Uint160, newestTimestamp uint64
 // GetTokenTransferLog retrieves transfer log from the cache.
 func (dao *Simple) GetTokenTransferLog(acc util.Uint160, newestTimestamp uint64, index uint32, isNEP11 bool) (*state.TokenTransferLog, error) {
 	key := dao.getTokenTransferLogKey(acc, newestTimestamp, index, isNEP11)
-	value, err := dao.Store.Get(key)
+	value, err := dao.Store.Load().Get(key)
 	if err != nil {
 		if errors.Is(err, storage.ErrKeyNotFound) {
 			return new(state.TokenTransferLog), nil
@@ -272,7 +281,7 @@ func (dao *Simple) GetTokenTransferLog(acc util.Uint160, newestTimestamp uint64,
 // PutTokenTransferLog saves the given transfer log in the cache.
 func (dao *Simple) PutTokenTransferLog(acc util.Uint160, start uint64, index uint32, isNEP11 bool, lg *state.TokenTransferLog) {
 	key := dao.getTokenTransferLogKey(acc, start, index, isNEP11)
-	dao.Store.Put(key, lg.Raw)
+	dao.Store.Load().Put(key, lg.Raw)
 }
 
 // -- end transfer log.
@@ -290,7 +299,7 @@ func (dao *Simple) makeExecutableKey(hash util.Uint256) []byte {
 // given store.
 func (dao *Simple) GetAppExecResults(hash util.Uint256, trig trigger.Type) ([]state.AppExecResult, error) {
 	key := dao.makeExecutableKey(hash)
-	bs, err := dao.Store.Get(key)
+	bs, err := dao.Store.Load().Get(key)
 	if err != nil {
 		return nil, err
 	}
@@ -338,7 +347,7 @@ func (dao *Simple) GetAppExecResults(hash util.Uint256, trig trigger.Type) ([]st
 // and returns the transaction itself, its height and its AppExecResult.
 func (dao *Simple) GetTxExecResult(hash util.Uint256) (uint32, *transaction.Transaction, *state.AppExecResult, error) {
 	key := dao.makeExecutableKey(hash)
-	bs, err := dao.Store.Get(key)
+	bs, err := dao.Store.Load().Get(key)
 	if err != nil {
 		return 0, nil, nil, err
 	}
@@ -380,7 +389,7 @@ func decodeTxAndExecResult(buf []byte) (uint32, *transaction.Transaction, *state
 
 // GetStorageItem returns StorageItem if it exists in the given store.
 func (dao *Simple) GetStorageItem(id int32, key []byte) state.StorageItem {
-	b, err := dao.Store.Get(dao.makeStorageItemKey(id, key))
+	b, err := dao.Store.Load().Get(dao.makeStorageItemKey(id, key))
 	if err != nil {
 		return nil
 	}
@@ -391,7 +400,7 @@ func (dao *Simple) GetStorageItem(id int32, key []byte) state.StorageItem {
 // key into the given store.
 func (dao *Simple) PutStorageItem(id int32, key []byte, si state.StorageItem) {
 	stKey := dao.makeStorageItemKey(id, key)
-	dao.Store.Put(stKey, si)
+	dao.Store.Load().Put(stKey, si)
 }
 
 // GetStorageConvertible deserializes the [stackitem.Convertible] entry retrieved by
@@ -440,7 +449,7 @@ func (dao *Simple) GetInt(id int32, key []byte) (int64, error) {
 // given key from the store.
 func (dao *Simple) DeleteStorageItem(id int32, key []byte) {
 	stKey := dao.makeStorageItemKey(id, key)
-	dao.Store.Delete(stKey)
+	dao.Store.Load().Delete(stKey)
 }
 
 // Seek executes f for all storage items matching the given `rng` (matching the given prefix and
@@ -449,7 +458,7 @@ func (dao *Simple) DeleteStorageItem(id int32, key []byte) {
 // (if any non-empty) is trimmed before passing to f.
 func (dao *Simple) Seek(id int32, rng storage.SeekRange, f func(k, v []byte) bool) {
 	rng.Prefix = bytes.Clone(dao.makeStorageItemKey(id, rng.Prefix)) // f() can use dao too.
-	dao.Store.Seek(rng, func(k, v []byte) bool {
+	dao.Store.Load().Seek(rng, func(k, v []byte) bool {
 		return f(k[len(rng.Prefix):], v)
 	})
 }
@@ -459,7 +468,7 @@ func (dao *Simple) Seek(id int32, rng storage.SeekRange, f func(k, v []byte) boo
 // Resulting keys and values may not be copied.
 func (dao *Simple) SeekAsync(ctx context.Context, id int32, rng storage.SeekRange) chan storage.KeyValue {
 	rng.Prefix = bytes.Clone(dao.makeStorageItemKey(id, rng.Prefix))
-	return dao.Store.SeekAsync(ctx, rng, true)
+	return dao.Store.Load().SeekAsync(ctx, rng, true)
 }
 
 // makeStorageItemKey returns the key used to store the StorageItem in the DB.
@@ -482,7 +491,7 @@ func (dao *Simple) GetBlock(hash util.Uint256) (*block.Block, error) {
 }
 
 func (dao *Simple) getBlock(key []byte) (*block.Block, error) {
-	b, err := dao.Store.Get(key)
+	b, err := dao.Store.Load().Get(key)
 	if err != nil {
 		return nil, err
 	}
@@ -587,7 +596,7 @@ func (dao *Simple) mkKeyPrefix(k storage.KeyPrefix) []byte {
 func (dao *Simple) GetVersion() (Version, error) {
 	var version Version
 
-	data, err := dao.Store.Get(dao.mkKeyPrefix(storage.SYSVersion))
+	data, err := dao.Store.Load().Get(dao.mkKeyPrefix(storage.SYSVersion))
 	if err == nil {
 		err = version.FromBytes(data)
 	}
@@ -597,7 +606,7 @@ func (dao *Simple) GetVersion() (Version, error) {
 // GetCurrentBlockHeight returns the current block height found in the
 // underlying store.
 func (dao *Simple) GetCurrentBlockHeight() (uint32, error) {
-	b, err := dao.Store.Get(dao.mkKeyPrefix(storage.SYSCurrentBlock))
+	b, err := dao.Store.Load().Get(dao.mkKeyPrefix(storage.SYSCurrentBlock))
 	if err != nil {
 		return 0, err
 	}
@@ -608,7 +617,7 @@ func (dao *Simple) GetCurrentBlockHeight() (uint32, error) {
 // the underlying store.
 func (dao *Simple) GetCurrentHeaderHeight() (i uint32, h util.Uint256, err error) {
 	var b []byte
-	b, err = dao.Store.Get(dao.mkKeyPrefix(storage.SYSCurrentHeader))
+	b, err = dao.Store.Load().Get(dao.mkKeyPrefix(storage.SYSCurrentHeader))
 	if err != nil {
 		return
 	}
@@ -619,7 +628,7 @@ func (dao *Simple) GetCurrentHeaderHeight() (i uint32, h util.Uint256, err error
 
 // GetStateSyncPoint returns current state synchronization point P.
 func (dao *Simple) GetStateSyncPoint() (uint32, error) {
-	b, err := dao.Store.Get(dao.mkKeyPrefix(storage.SYSStateSyncPoint))
+	b, err := dao.Store.Load().Get(dao.mkKeyPrefix(storage.SYSStateSyncPoint))
 	if err != nil {
 		return 0, err
 	}
@@ -660,7 +669,7 @@ func (s *StateSyncCheckpoint) DecodeBinary(br *io.BinReader) {
 // GetStateSyncCheckpoint returns the current StateSyncCheckpoint.
 func (dao *Simple) GetStateSyncCheckpoint() (StateSyncCheckpoint, error) {
 	var ckpt StateSyncCheckpoint
-	data, err := dao.Store.Get([]byte{byte(storage.SYSStateSyncCheckpoint)})
+	data, err := dao.Store.Load().Get([]byte{byte(storage.SYSStateSyncCheckpoint)})
 	if err != nil {
 		return ckpt, err
 	}
@@ -672,7 +681,7 @@ func (dao *Simple) GetStateSyncCheckpoint() (StateSyncCheckpoint, error) {
 // GetStateSyncCurrentBlockHeight returns the current block height stored during state
 // synchronization process.
 func (dao *Simple) GetStateSyncCurrentBlockHeight() (uint32, error) {
-	b, err := dao.Store.Get(dao.mkKeyPrefix(storage.SYSStateSyncCurrentBlockHeight))
+	b, err := dao.Store.Load().Get(dao.mkKeyPrefix(storage.SYSStateSyncCurrentBlockHeight))
 	if err != nil {
 		return 0, err
 	}
@@ -685,7 +694,7 @@ func (dao *Simple) GetHeaderHashes(height uint32) ([]util.Uint256, error) {
 	var hashes []util.Uint256
 
 	key := dao.mkHeaderHashKey(height)
-	b, err := dao.Store.Get(key)
+	b, err := dao.Store.Load().Get(key)
 	if err != nil {
 		return nil, err
 	}
@@ -703,11 +712,12 @@ func (dao *Simple) GetHeaderHashes(height uint32) ([]util.Uint256, error) {
 // all stored batches contain `batchSize` hashes.
 func (dao *Simple) DeleteHeaderHashesHead(since uint32, batchSize int) {
 	first := dao.mkHeaderHashKey(since / uint32(batchSize) * uint32(batchSize))
-	dao.Store.Seek(storage.SeekRange{
+	s := dao.Store.Load()
+	s.Seek(storage.SeekRange{
 		Prefix: first[0:1],
 		Start:  first[1:],
 	}, func(k, _ []byte) bool {
-		dao.Store.Delete(k)
+		s.Delete(k)
 		return true
 	})
 }
@@ -716,7 +726,7 @@ func (dao *Simple) DeleteHeaderHashesHead(since uint32, batchSize int) {
 // if it exists in the store. It does not return conflict record stubs.
 func (dao *Simple) GetTransaction(hash util.Uint256) (*transaction.Transaction, uint32, error) {
 	key := dao.makeExecutableKey(hash)
-	b, err := dao.Store.Get(key)
+	b, err := dao.Store.Load().Get(key)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -748,7 +758,7 @@ func (dao *Simple) GetTransaction(hash util.Uint256) (*transaction.Transaction, 
 // PutVersion stores the given version in the underlying store.
 func (dao *Simple) PutVersion(v Version) {
 	dao.Version = v
-	dao.Store.Put(dao.mkKeyPrefix(storage.SYSVersion), v.Bytes())
+	dao.Store.Load().Put(dao.mkKeyPrefix(storage.SYSVersion), v.Bytes())
 }
 
 // PutCurrentHeader stores the current header.
@@ -756,14 +766,14 @@ func (dao *Simple) PutCurrentHeader(h util.Uint256, index uint32) {
 	buf := dao.getDataBuf()
 	buf.WriteBytes(h.BytesLE())
 	buf.WriteU32LE(index)
-	dao.Store.Put(dao.mkKeyPrefix(storage.SYSCurrentHeader), buf.Bytes())
+	dao.Store.Load().Put(dao.mkKeyPrefix(storage.SYSCurrentHeader), buf.Bytes())
 }
 
 // PutStateSyncPoint stores the current state synchronization point P.
 func (dao *Simple) PutStateSyncPoint(p uint32) {
 	buf := dao.getDataBuf()
 	buf.WriteU32LE(p)
-	dao.Store.Put(dao.mkKeyPrefix(storage.SYSStateSyncPoint), buf.Bytes())
+	dao.Store.Load().Put(dao.mkKeyPrefix(storage.SYSStateSyncPoint), buf.Bytes())
 }
 
 // PutStateSyncCheckpoint stores the current StateSyncCheckpoint.
@@ -773,14 +783,14 @@ func (dao *Simple) PutStateSyncCheckpoint(checkpoint StateSyncCheckpoint) {
 	if buf.Err != nil {
 		return
 	}
-	dao.Store.Put([]byte{byte(storage.SYSStateSyncCheckpoint)}, buf.Bytes())
+	dao.Store.Load().Put([]byte{byte(storage.SYSStateSyncCheckpoint)}, buf.Bytes())
 }
 
 // PutStateSyncCurrentBlockHeight stores the current block height during state synchronization process.
 func (dao *Simple) PutStateSyncCurrentBlockHeight(h uint32) {
 	buf := dao.getDataBuf()
 	buf.WriteU32LE(h)
-	dao.Store.Put(dao.mkKeyPrefix(storage.SYSStateSyncCurrentBlockHeight), buf.Bytes())
+	dao.Store.Load().Put(dao.mkKeyPrefix(storage.SYSStateSyncCurrentBlockHeight), buf.Bytes())
 }
 
 func (dao *Simple) mkHeaderHashKey(h uint32) []byte {
@@ -798,7 +808,7 @@ func (dao *Simple) StoreHeaderHashes(hashes []util.Uint256, height uint32) error
 	if buf.Err != nil {
 		return buf.Err
 	}
-	dao.Store.Put(key, buf.Bytes())
+	dao.Store.Load().Put(key, buf.Bytes())
 	return nil
 }
 
@@ -812,7 +822,7 @@ func (dao *Simple) StoreHeaderHashes(hashes []util.Uint256, height uint32) error
 // HasTransaction does not consider the case of block executable.
 func (dao *Simple) HasTransaction(hash util.Uint256, signers []transaction.Signer, currentIndex uint32, maxTraceableBlocks uint32) error {
 	key := dao.makeExecutableKey(hash)
-	bytes, err := dao.Store.Get(key)
+	bytes, err := dao.Store.Load().Get(key)
 	if err != nil {
 		return nil
 	}
@@ -839,7 +849,7 @@ func (dao *Simple) HasTransaction(hash util.Uint256, signers []transaction.Signe
 	}
 
 	for _, s := range signers {
-		v, err := dao.Store.Get(append(key, s.Account.BytesBE()...))
+		v, err := dao.Store.Load().Get(append(key, s.Account.BytesBE()...))
 		if err == nil {
 			if isTraceableBlock(v[1:], currentIndex, maxTraceableBlocks) {
 				return ErrHasConflicts
@@ -873,7 +883,7 @@ func (dao *Simple) StoreAsBlock(block *block.Block, aer1 *state.AppExecResult, a
 	if buf.Err != nil {
 		return buf.Err
 	}
-	dao.Store.Put(key, buf.Bytes())
+	dao.Store.Load().Put(key, buf.Bytes())
 	return nil
 }
 
@@ -887,16 +897,17 @@ func (dao *Simple) DeleteBlock(h util.Uint256) (uint64, error) {
 	if err != nil {
 		return 0, err
 	}
-	dao.Store.Delete(key)
+	store := dao.Store.Load()
+	store.Delete(key)
 
 	for _, tx := range b.Transactions {
 		copy(key[1:], tx.Hash().BytesBE())
-		dao.Store.Delete(key)
+		store.Delete(key)
 		for _, attr := range tx.GetAttributes(transaction.ConflictsT) {
 			hash := attr.Value.(*transaction.Conflicts).Hash
 			copy(key[1:], hash.BytesBE())
 
-			v, err := dao.Store.Get(key)
+			v, err := store.Get(key)
 			if err != nil {
 				return 0, fmt.Errorf("failed to retrieve conflict record stub for %s (height %d, conflict %s): %w", tx.Hash().StringLE(), b.Index, hash.StringLE(), err)
 			}
@@ -909,18 +920,18 @@ func (dao *Simple) DeleteBlock(h util.Uint256) (uint64, error) {
 			// and do not touch earlier conflict records (if any). Their removal must be triggered
 			// by the caller code.
 			if index == b.Index {
-				dao.Store.Delete(key)
+				store.Delete(key)
 			}
 
 			for _, s := range tx.Signers {
 				sKey := append(key, s.Account.BytesBE()...)
-				v, err := dao.Store.Get(sKey)
+				v, err := store.Get(sKey)
 				if err != nil {
 					return 0, fmt.Errorf("failed to retrieve conflict record for %s (height %d, conflict %s, signer %s): %w", tx.Hash().StringLE(), b.Index, hash.StringLE(), address.Uint160ToString(s.Account), err)
 				}
 				index = binary.LittleEndian.Uint32(v[1:])
 				if index == b.Index {
-					dao.Store.Delete(sKey)
+					store.Delete(sKey)
 				}
 			}
 		}
@@ -934,7 +945,7 @@ func (dao *Simple) DeleteBlock(h util.Uint256) (uint64, error) {
 // header. It does no checks for header existence.
 func (dao *Simple) PurgeHeader(h util.Uint256) {
 	key := dao.makeExecutableKey(h)
-	dao.Store.Delete(key)
+	dao.Store.Load().Delete(key)
 }
 
 // StoreHeader saves the block header into the store.
@@ -950,7 +961,7 @@ func (dao *Simple) storeHeader(key []byte, h *block.Header) error {
 	if buf.Err != nil {
 		return buf.Err
 	}
-	dao.Store.Put(key, buf.Bytes())
+	dao.Store.Load().Put(key, buf.Bytes())
 	return nil
 }
 
@@ -961,7 +972,7 @@ func (dao *Simple) StoreAsCurrentBlock(block *block.Block) {
 	h := block.Hash()
 	h.EncodeBinary(buf.BinWriter)
 	buf.WriteU32LE(block.Index)
-	dao.Store.Put(dao.mkKeyPrefix(storage.SYSCurrentBlock), buf.Bytes())
+	dao.Store.Load().Put(dao.mkKeyPrefix(storage.SYSCurrentBlock), buf.Bytes())
 }
 
 // StoreAsTransaction stores the given TX as DataTransaction. It also stores conflict records
@@ -982,7 +993,8 @@ func (dao *Simple) StoreAsTransaction(tx *transaction.Transaction, index uint32,
 		return buf.Err
 	}
 	val := buf.Bytes()
-	dao.Store.Put(key, val)
+	store := dao.Store.Load()
+	store.Put(key, val)
 
 	val = val[:conflictRecordValueLen] // storage.ExecTransaction (1 byte) + index (4 bytes)
 	attrs := tx.GetAttributes(transaction.ConflictsT)
@@ -994,21 +1006,21 @@ func (dao *Simple) StoreAsTransaction(tx *transaction.Transaction, index uint32,
 		// A short path if there's a block with the matching hash. If it's there, then
 		// don't store the conflict record stub and conflict signers since it's a
 		// useless record, no transaction with the same hash is possible.
-		exec, err := dao.Store.Get(key)
+		exec, err := store.Get(key)
 		if err == nil {
 			if len(exec) > 0 && exec[0] != storage.ExecTransaction {
 				continue
 			}
 		}
 
-		dao.Store.Put(key, val)
+		store.Put(key, val)
 
 		// Conflicting signers.
 		sKey := make([]byte, len(key)+util.Uint160Size)
 		copy(sKey, key)
 		for _, s := range tx.Signers {
 			copy(sKey[len(key):], s.Account.BytesBE())
-			dao.Store.Put(sKey, val)
+			store.Put(sKey, val)
 		}
 	}
 	return nil
@@ -1068,13 +1080,13 @@ func (dao *Simple) PersistPrivate(private ...*Simple) int {
 	defer dao.nativeCacheLock.Unlock()
 
 	for i, p := range private {
-		cache[i] = p.Store
+		cache[i] = p.Store.Load()
 		if p.nativeCachePS != nil {
 			// Don't hold p.nativeCacheLock since p is a private Simple, no one must use it now.
 			p.persistNativeCache()
 		}
 	}
-	return dao.Store.PersistPrivate(cache...)
+	return dao.Store.Load().PersistPrivate(cache...)
 }
 
 // Persist flushes all the changes made into the (supposedly) persistent
@@ -1090,7 +1102,16 @@ func (dao *Simple) Persist() (int, error) {
 
 		dao.persistNativeCache()
 	}
-	return dao.Store.Persist()
+	// вот здесь персист оставляем, но делаем так, чтобы он не перетирал мапы на новые, а сохранял.
+	// после этого в dao заменяем Store на другой Store (на новый), который берет новый вью из базы
+	//store долженн стать атомик указателем
+	num, err := dao.Store.Load().Persist()
+	if err == nil {
+		// TODO: who is responsible for the disposal of old store's View? Eventually all users of the previous store (RPC handlers) will be gone,
+		// but none of them control the underlying store. IC finalization is not a proper place for it since single user is not aware of others.
+		dao.Store.Store(storage.NewMemCachedStore(dao.backend))
+	}
+	return num, err
 }
 
 // PersistSync flushes all the changes made into the (supposedly) persistent
@@ -1106,7 +1127,11 @@ func (dao *Simple) PersistSync() (int, error) {
 		}()
 		dao.persistNativeCache()
 	}
-	return dao.Store.PersistSync()
+	num, err := dao.Store.Load().PersistSync()
+	if err == nil {
+		dao.Store.Store(storage.NewMemCachedStore(dao.backend))
+	}
+	return num, err
 }
 
 // persistNativeCache is internal unprotected method for native cache persisting.

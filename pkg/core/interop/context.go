@@ -86,6 +86,7 @@ type Context struct {
 	Invocations         map[util.Uint160]int
 	InvocationCalls     []state.ContractInvocation
 	cancelFuncs         []context.CancelFunc
+	postCancelFuncs     []context.CancelFunc
 	getContract         func(*dao.Simple, util.Uint160) (*state.Contract, error)
 	getBlock            func(*dao.Simple, util.Uint256) (*block.Block, error)
 	getCurrentBlockHash func(*dao.Simple) util.Uint256
@@ -121,7 +122,7 @@ func NewContext(trigger trigger.Type, bc Ledger, d *dao.Simple, baseExecFee, bas
 			pch = c.(PolicyChecker)
 		}
 	}
-	return &Context{
+	ic := &Context{
 		Chain:               bc,
 		Network:             uint32(cfg.Magic),
 		hardforks:           cfg.Hardforks,
@@ -142,6 +143,7 @@ func NewContext(trigger trigger.Type, bc Ledger, d *dao.Simple, baseExecFee, bas
 		loadToken:           loadTokenFunc,
 		SaveInvocations:     cfg.SaveInvocations,
 	}
+	return ic
 }
 
 // InitNonceData initializes nonce to be used in `GetRandom` calculations.
@@ -610,12 +612,24 @@ func (ic *Context) RegisterCancelFunc(f context.CancelFunc) {
 	}
 }
 
-// Finalize calls all registered cancel functions to release the occupied resources.
+// RegisterPostCancelFunc adds the given function to the list of functions to be called after
+// all Context's cancel functions are executed.
+func (ic *Context) RegisterPostCancelFunc(f context.CancelFunc) {
+	if f != nil {
+		ic.postCancelFuncs = append(ic.postCancelFuncs, f)
+	}
+}
+
+// Finalize calls all registered cancel and post-cancel functions to release the occupied resources.
 func (ic *Context) Finalize() {
 	for _, f := range ic.cancelFuncs {
 		f()
 	}
 	ic.cancelFuncs = nil
+	for _, f := range ic.postCancelFuncs {
+		f()
+	}
+	ic.postCancelFuncs = nil
 }
 
 // Exec executes loaded VM script and calls registered finalizers to release the occupied resources.
