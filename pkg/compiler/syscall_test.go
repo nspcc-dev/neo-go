@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"slices"
 	"strings"
 	"testing"
 
@@ -114,6 +115,8 @@ func TestSyscallExecution(t *testing.T) {
 	})
 	ic, err := bc.GetTestVM(trigger.Application, nil, &block.Block{})
 	require.NoError(t, err)
+	// ic.Functions is shared between all contexts, don't modify it in place.
+	ic.Functions = slices.Clone(ic.Functions)
 	for _, fs := range ic.Functions {
 		// It will be set in test and we want to fail if calling invalid syscall.
 		fs.Func = nil
