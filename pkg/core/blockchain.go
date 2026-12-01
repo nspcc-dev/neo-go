@@ -2875,6 +2875,7 @@ func (bc *Blockchain) CalculateClaimable(acc util.Uint160, endHeight uint32) (*b
 		return nil, err
 	}
 	ic := bc.newInteropContext(trigger.Application, bc.dao, nextBlock, nil)
+	defer ic.Finalize()
 	return bc.neo.CalculateBonus(ic, acc, endHeight)
 }
 
@@ -3446,6 +3447,7 @@ func (bc *Blockchain) VerifyWitness(h util.Uint160, c hash.Hashable, w *transact
 	if tx, ok := c.(*transaction.Transaction); ok {
 		ic.Tx = tx
 	}
+	defer ic.Finalize()
 	return bc.verifyHashAgainstScript(h, w, ic, gas)
 }
 
