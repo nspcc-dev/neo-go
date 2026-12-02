@@ -504,6 +504,16 @@ func (ic *Context) GetContract(hash util.Uint160) (*state.Contract, error) {
 	return ic.getContract(ic.DAO, hash)
 }
 
+// ChargeContractLookup charges for a missing or non-native contract lookup
+// starting from activeFrom.
+func (ic *Context) ChargeContractLookup(cs *state.Contract, lookupErr error, activeFrom config.Hardfork) error {
+	if ic.IsHardforkEnabled(activeFrom) &&
+		(errors.Is(lookupErr, storage.ErrKeyNotFound) || (lookupErr == nil && cs.ID >= 0)) {
+		return ic.VM.AddFemtoGas(ic.BaseExecFee() * fee.ReadFromDiskPrice)
+	}
+	return nil
+}
+
 // GetFunction returns metadata for interop with the specified id.
 func (ic *Context) GetFunction(id uint32) *Function {
 	n, ok := slices.BinarySearchFunc(ic.Functions, Function{}, func(a, _ Function) int {
