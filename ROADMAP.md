@@ -7,8 +7,8 @@ functionality.
 ## Versions 0.7X.Y (as needed)
 * Neo 2.0 support (bug fixes, minor functionality additions)
 
-## Version 0.124.0 (~Sep 2026)
- * dynamic VM opcode prices support
+## Version 0.125.0 (~Feb 2027)
+ * Iara hardfork finalization
  * protocol updates
  * bug fixes
 
