@@ -9,6 +9,7 @@ import (
 	"github.com/nspcc-dev/neo-go/pkg/smartcontract"
 	"github.com/nspcc-dev/neo-go/pkg/smartcontract/callflag"
 	"github.com/nspcc-dev/neo-go/pkg/smartcontract/trigger"
+	"github.com/nspcc-dev/neo-go/pkg/vm"
 	"github.com/nspcc-dev/neo-go/pkg/vm/stackitem"
 )
 
@@ -64,8 +65,8 @@ func Call(ic *interop.Context) error {
 	// Filter out whitelisted contracts since the fee was already charged by the System.Contract.Call handler.
 	if !ic.IsHardforkEnabled(config.HFFaun) ||
 		ic.PolicyChecker == nil || ic.PolicyChecker.WhitelistedFee(ic.DAO, curr, m.MD.Offset) == -1 {
-		invokeFee := m.CPUFee*ic.BaseExecFee() + m.StorageFee*ic.BaseStorageFee()
-		if err := ic.VM.AddPicoGas(invokeFee); err != nil {
+		invokeFee := m.CPUFee*ic.BaseExecFee() + m.StorageFee*ic.BaseStorageFee()*vm.OpcodePriceMultiplier
+		if err := ic.VM.AddFemtoGas(invokeFee); err != nil {
 			return fmt.Errorf("%w executing %s/%s/%d", err, curr.StringLE(), m.MD.Name, len(m.MD.Parameters))
 		}
 	}

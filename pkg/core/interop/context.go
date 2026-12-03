@@ -220,10 +220,11 @@ type HFSpecificMethodAndPrice struct {
 	// after the spawned child's context is unloaded from VM.
 	DeferrableFunc DeferrableMethod
 	MD             *manifest.Method
-	CPUFee         int64
-	StorageFee     int64
-	SyscallOffset  int
-	RequiredFlags  callflag.CallFlag
+	// CPUFee is the execution fee coefficient in 10^-11 GAS units.
+	CPUFee        int64
+	StorageFee    int64
+	SyscallOffset int
+	RequiredFlags callflag.CallFlag
 }
 
 // Event is a generic hardfork-independent native contract event descriptor.
