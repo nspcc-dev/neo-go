@@ -265,7 +265,7 @@ func TestCreateMultisigAccount_GasConsumed(t *testing.T) {
 				expected += fee.Opcode(baseFee, op)
 			}
 			if tc.chargeFee {
-				expected += fee.ECDSAVerifyPrice * int64(len(tc.pubKeys)) * baseFee
+				expected += fee.ECDSAVerifyPreHuyao * int64(len(tc.pubKeys)) * baseFee
 			}
 			h := e.InvokeScriptCheckFAULT(t, script, []neotest.Signer{acc}, tc.err)
 			require.Equal(t, vm.PicoGasToDatoshiInt64(expected), e.GetTxExecResult(t, h).GasConsumed)

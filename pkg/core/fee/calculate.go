@@ -9,17 +9,17 @@ import (
 )
 
 const (
-	// ECDSAVerifyPrice is a gas price of a single verification before Huyao hardfork.
-	ECDSAVerifyPrice = 1 << 15
-	// ECDSAVerifyPriceSinceHuyao is a gas price of a single verification since
+	// ECDSAVerifyPreHuyao is a gas price of a single verification before Huyao hardfork.
+	ECDSAVerifyPreHuyao = 1 << 15
+	// ECDSAVerifyPostHuyao is a gas price of a single verification since
 	// Huyao hardfork in 10^-11 GAS units.
-	ECDSAVerifyPriceSinceHuyao = 2326967
-	// ReadFromDiskPrice is a gas price of a single storage read since Huyao
+	ECDSAVerifyPostHuyao = 2326967
+	// DiskAccess is the base price for storage access since Huyao,
+	// calibrated using cold-read benchmarks, in 10^-11 GAS units.
+	DiskAccess = 6799366
+	// ContractCall is a gas price of a single contract call since Huyao
 	// hardfork in 10^-11 GAS units.
-	ReadFromDiskPrice = 6799366
-	// ContractCallPrice is a gas price of a single contract call since Huyao
-	// hardfork in 10^-11 GAS units.
-	ContractCallPrice = 2205000
+	ContractCall = 2205000
 )
 
 // Calculate returns network fee for a transaction in Datoshi units.
@@ -61,10 +61,10 @@ func getPriceTable(isHardforkEnabled func(*config.Hardfork) bool) (
 				panic("bug: cannot calculate dynamic opcode price")
 			}
 			return OpcodeV1(base, op, nil)
-		}, ECDSAVerifyPriceSinceHuyao
+		}, ECDSAVerifyPostHuyao
 	}
 
 	return func(base int64, op opcode.Opcode) int64 {
 		return Opcode(base, op) * vm.OpcodePriceMultiplier
-	}, ECDSAVerifyPrice * vm.OpcodePriceMultiplier
+	}, ECDSAVerifyPreHuyao * vm.OpcodePriceMultiplier
 }
