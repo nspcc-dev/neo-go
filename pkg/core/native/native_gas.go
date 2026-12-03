@@ -6,6 +6,7 @@ import (
 
 	"github.com/nspcc-dev/neo-go/pkg/config"
 	"github.com/nspcc-dev/neo-go/pkg/core/dao"
+	"github.com/nspcc-dev/neo-go/pkg/core/fee"
 	"github.com/nspcc-dev/neo-go/pkg/core/interop"
 	"github.com/nspcc-dev/neo-go/pkg/core/native/nativeids"
 	"github.com/nspcc-dev/neo-go/pkg/core/native/nativenames"
@@ -14,6 +15,8 @@ import (
 	"github.com/nspcc-dev/neo-go/pkg/crypto/hash"
 	"github.com/nspcc-dev/neo-go/pkg/crypto/keys"
 	"github.com/nspcc-dev/neo-go/pkg/smartcontract"
+	"github.com/nspcc-dev/neo-go/pkg/smartcontract/callflag"
+	"github.com/nspcc-dev/neo-go/pkg/smartcontract/manifest"
 	"github.com/nspcc-dev/neo-go/pkg/util"
 )
 
@@ -26,8 +29,10 @@ type GAS struct {
 	initialSupply int64
 }
 
-// GASFactor is a divisor for finding GAS integral value.
-const GASFactor = NEOTotalSupply
+const (
+	// GASFactor is a divisor for finding GAS integral value.
+	GASFactor = NEOTotalSupply
+)
 
 // newGAS returns GAS native contract.
 func newGAS(init int64) *GAS {
@@ -42,6 +47,14 @@ func newGAS(init int64) *GAS {
 	nep17.factor = GASFactor
 	nep17.incBalance = g.increaseBalance
 	nep17.balFromBytes = g.balanceFromBytes
+
+	desc := NewDescriptor("transfer", smartcontract.BoolType,
+		manifest.NewParameter("from", smartcontract.Hash160Type),
+		manifest.NewParameter("to", smartcontract.Hash160Type),
+		manifest.NewParameter("amount", smartcontract.IntegerType),
+		manifest.NewParameter("data", smartcontract.AnyType))
+	md := NewMethodAndPriceDeferrable(nep17.transferDeferrable, 3*fee.DiskAccess, callflag.States|callflag.AllowCall|callflag.AllowNotify, config.HFIara)
+	nep17.AddMethod(md, desc)
 
 	g.nep17TokenNative = *nep17
 

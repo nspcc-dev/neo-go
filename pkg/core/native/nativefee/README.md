@@ -71,3 +71,63 @@ Prices apply from Iara. CPU coefficients use ×1000 NOP precision.
 `N` is the number of storage items deleted from the contract's storage. The
 per-item fee charges for cleanup work even if execution later faults and the
 deletions are rolled back.
+
+### NEO and GAS
+
+`C = 2 * S * n`, where `n` is the number of contract `onNEP17Payment` callbacks,
+including those triggered by GAS reward distributions. `C = 0` when no contract
+callback is scheduled. `C` covers blocked-status and whitelist checks.
+
+`W = fee.CheckWitnessPricePerRule * r`, where `r` is the number of evaluated
+witness rules.
+
+| Method | Fee model | Basis |
+| --- | ---: | --- |
+| `symbol` | `10372` | Measured processing cost: `10.373 NOPs`. |
+| `decimals` | `9866` | Measured processing cost: `9.866 NOPs`. |
+| `totalSupply` | `S` | Total supply lookup. |
+| `balanceOf` | `S` | Account balance lookup. |
+| GAS `transfer` | `3 * S + C` | Two balance lookups and one recipient contract lookup. |
+| NEO `transfer` | `15 * S + C` | Account updates, voting state and GAS reward distribution; breakdown below. |
+| NEO `unclaimedGas` | `3 * S` | Account state lookup, GAS-per-vote lookup and GAS-per-block history range query. |
+| NEO `registerCandidate` | `0` | Retains the configured registration fee. |
+| NEO `unregisterCandidate` | `W + 2 * S` | Witness check, candidate state lookup and GAS-per-vote accumulator deletion. |
+| NEO `onNEP17Payment` | `32768000` | The incoming GAS payment covers the configured registration fee. |
+| NEO `vote` | `W + 9 * S + C` | Witness check, candidate change and GAS reward distribution; breakdown below. |
+| NEO `getCandidates` | `S` | Candidate range query. |
+| NEO `getAllCandidates` | `S` | Candidate range query. |
+| NEO `getCandidateVote` | `S` | Candidate state lookup. |
+| NEO `getAccountState` | `S` | Account state lookup. |
+| NEO `getCommittee` | `S` | Committee state lookup. |
+| NEO `getCommitteeAddress` | `S` | Committee state lookup. |
+| NEO `getNextBlockValidators` | `S` | Committee state lookup. |
+| NEO `getGasPerBlock` | `S` | GAS-per-block history range query. |
+| NEO `setGasPerBlock` | `2 * S` | Committee state lookup and GAS-per-block record update. |
+| NEO `getRegisterPrice` | `S` | Registration fee lookup. |
+| NEO `setRegisterPrice` | `2 * S` | Committee state lookup and registration fee update. |
+
+The NEO transfer coefficient accounts for the following storage accesses:
+
+| State accessed | Contribution |
+| --- | ---: |
+| NEO balances | `2 * S` |
+| GAS-per-vote accumulators | `2 * S` |
+| Candidate states | `2 * S` |
+| Voter turnout | `S` |
+| GAS-per-block history | `S` |
+| Reward recipients' blocked status | `2 * S` |
+| Reward recipients' GAS balances | `2 * S` |
+| GAS total supply | `S` |
+| Sender and recipient contract states | `2 * S` |
+
+The NEO vote coefficient accounts for the following storage accesses:
+
+| State accessed | Contribution |
+| --- | ---: |
+| Voter's NEO account | `S` |
+| Old and new candidate states | `2 * S` |
+| Old and new candidates' GAS-per-vote accumulators | `2 * S` |
+| GAS-per-block history | `S` |
+| Reward recipient's GAS balance | `S` |
+| GAS total supply | `S` |
+| Reward recipient's contract state | `S` |
