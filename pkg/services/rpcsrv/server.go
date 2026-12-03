@@ -673,9 +673,9 @@ func (s *Server) handleIn(req *params.In, sub *subscriber) abstract {
 
 	reqParams := params.Params(req.RawParams)
 
-	s.log.Debug("processing rpc request",
+	s.log.Info("processing rpc request",
 		zap.String("method", req.Method),
-		zap.Stringer("params", reqParams))
+		zap.String("params", fmt.Sprintf("%v", reqParams)))
 
 	start := time.Now()
 	defer func() { addReqMetric(req.Method, time.Since(start)) }()
