@@ -22,6 +22,7 @@ import (
 	"github.com/nspcc-dev/neo-go/pkg/smartcontract"
 	"github.com/nspcc-dev/neo-go/pkg/smartcontract/callflag"
 	"github.com/nspcc-dev/neo-go/pkg/smartcontract/manifest"
+	"github.com/nspcc-dev/neo-go/pkg/vm"
 	"github.com/nspcc-dev/neo-go/pkg/vm/stackitem"
 )
 
@@ -48,103 +49,103 @@ func newStd() *Std {
 
 	desc := NewDescriptor("serialize", smartcontract.ByteArrayType,
 		manifest.NewParameter("item", smartcontract.AnyType))
-	md := NewMethodAndPrice(s.serialize, 1<<12, callflag.NoneFlag)
+	md := NewMethodAndPrice(s.serialize, (1<<12)*vm.OpcodePriceMultiplier, callflag.NoneFlag)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("deserialize", smartcontract.AnyType,
 		manifest.NewParameter("data", smartcontract.ByteArrayType))
-	md = NewMethodAndPrice(s.deserialize, 1<<14, callflag.NoneFlag)
+	md = NewMethodAndPrice(s.deserialize, (1<<14)*vm.OpcodePriceMultiplier, callflag.NoneFlag)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("jsonSerialize", smartcontract.ByteArrayType,
 		manifest.NewParameter("item", smartcontract.AnyType))
-	md = NewMethodAndPrice(s.jsonSerialize, 1<<12, callflag.NoneFlag)
+	md = NewMethodAndPrice(s.jsonSerialize, (1<<12)*vm.OpcodePriceMultiplier, callflag.NoneFlag)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("jsonDeserialize", smartcontract.AnyType,
 		manifest.NewParameter("json", smartcontract.ByteArrayType))
-	md = NewMethodAndPrice(s.jsonDeserialize, 1<<14, callflag.NoneFlag)
+	md = NewMethodAndPrice(s.jsonDeserialize, (1<<14)*vm.OpcodePriceMultiplier, callflag.NoneFlag)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("itoa", smartcontract.StringType,
 		manifest.NewParameter("value", smartcontract.IntegerType),
 		manifest.NewParameter("base", smartcontract.IntegerType))
-	md = NewMethodAndPrice(s.itoa, 1<<12, callflag.NoneFlag)
+	md = NewMethodAndPrice(s.itoa, (1<<12)*vm.OpcodePriceMultiplier, callflag.NoneFlag)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("itoa", smartcontract.StringType,
 		manifest.NewParameter("value", smartcontract.IntegerType))
-	md = NewMethodAndPrice(s.itoa10, 1<<12, callflag.NoneFlag)
+	md = NewMethodAndPrice(s.itoa10, (1<<12)*vm.OpcodePriceMultiplier, callflag.NoneFlag)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("atoi", smartcontract.IntegerType,
 		manifest.NewParameter("value", smartcontract.StringType),
 		manifest.NewParameter("base", smartcontract.IntegerType))
-	md = NewMethodAndPrice(s.atoi, 1<<6, callflag.NoneFlag)
+	md = NewMethodAndPrice(s.atoi, (1<<6)*vm.OpcodePriceMultiplier, callflag.NoneFlag)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("atoi", smartcontract.IntegerType,
 		manifest.NewParameter("value", smartcontract.StringType))
-	md = NewMethodAndPrice(s.atoi10, 1<<6, callflag.NoneFlag)
+	md = NewMethodAndPrice(s.atoi10, (1<<6)*vm.OpcodePriceMultiplier, callflag.NoneFlag)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("base64Encode", smartcontract.StringType,
 		manifest.NewParameter("data", smartcontract.ByteArrayType))
-	md = NewMethodAndPrice(s.base64Encode, 1<<5, callflag.NoneFlag)
+	md = NewMethodAndPrice(s.base64Encode, (1<<5)*vm.OpcodePriceMultiplier, callflag.NoneFlag)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("base64Decode", smartcontract.ByteArrayType,
 		manifest.NewParameter("s", smartcontract.StringType))
-	md = NewMethodAndPrice(s.base64Decode, 1<<5, callflag.NoneFlag)
+	md = NewMethodAndPrice(s.base64Decode, (1<<5)*vm.OpcodePriceMultiplier, callflag.NoneFlag)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("base64UrlEncode", smartcontract.StringType,
 		manifest.NewParameter("data", smartcontract.StringType))
-	md = NewMethodAndPrice(s.base64UrlEncode, 1<<5, callflag.NoneFlag, config.HFEchidna)
+	md = NewMethodAndPrice(s.base64UrlEncode, (1<<5)*vm.OpcodePriceMultiplier, callflag.NoneFlag, config.HFEchidna)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("base64UrlDecode", smartcontract.StringType,
 		manifest.NewParameter("s", smartcontract.StringType))
-	md = NewMethodAndPrice(s.base64UrlDecode, 1<<5, callflag.NoneFlag, config.HFEchidna)
+	md = NewMethodAndPrice(s.base64UrlDecode, (1<<5)*vm.OpcodePriceMultiplier, callflag.NoneFlag, config.HFEchidna)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("base58Encode", smartcontract.StringType,
 		manifest.NewParameter("data", smartcontract.ByteArrayType))
-	md = NewMethodAndPrice(s.base58Encode, 1<<13, callflag.NoneFlag)
+	md = NewMethodAndPrice(s.base58Encode, (1<<13)*vm.OpcodePriceMultiplier, callflag.NoneFlag)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("base58Decode", smartcontract.ByteArrayType,
 		manifest.NewParameter("s", smartcontract.StringType))
-	md = NewMethodAndPrice(s.base58Decode, 1<<10, callflag.NoneFlag)
+	md = NewMethodAndPrice(s.base58Decode, (1<<10)*vm.OpcodePriceMultiplier, callflag.NoneFlag)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("base58CheckEncode", smartcontract.StringType,
 		manifest.NewParameter("data", smartcontract.ByteArrayType))
-	md = NewMethodAndPrice(s.base58CheckEncode, 1<<16, callflag.NoneFlag)
+	md = NewMethodAndPrice(s.base58CheckEncode, (1<<16)*vm.OpcodePriceMultiplier, callflag.NoneFlag)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("base58CheckDecode", smartcontract.ByteArrayType,
 		manifest.NewParameter("s", smartcontract.StringType))
-	md = NewMethodAndPrice(s.base58CheckDecode, 1<<16, callflag.NoneFlag)
+	md = NewMethodAndPrice(s.base58CheckDecode, (1<<16)*vm.OpcodePriceMultiplier, callflag.NoneFlag)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("memoryCompare", smartcontract.IntegerType,
 		manifest.NewParameter("str1", smartcontract.ByteArrayType),
 		manifest.NewParameter("str2", smartcontract.ByteArrayType))
-	md = NewMethodAndPrice(s.memoryCompare, 1<<5, callflag.NoneFlag)
+	md = NewMethodAndPrice(s.memoryCompare, (1<<5)*vm.OpcodePriceMultiplier, callflag.NoneFlag)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("memorySearch", smartcontract.IntegerType,
 		manifest.NewParameter("mem", smartcontract.ByteArrayType),
 		manifest.NewParameter("value", smartcontract.ByteArrayType))
-	md = NewMethodAndPrice(s.memorySearch2, 1<<6, callflag.NoneFlag)
+	md = NewMethodAndPrice(s.memorySearch2, (1<<6)*vm.OpcodePriceMultiplier, callflag.NoneFlag)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("memorySearch", smartcontract.IntegerType,
 		manifest.NewParameter("mem", smartcontract.ByteArrayType),
 		manifest.NewParameter("value", smartcontract.ByteArrayType),
 		manifest.NewParameter("start", smartcontract.IntegerType))
-	md = NewMethodAndPrice(s.memorySearch3, 1<<6, callflag.NoneFlag)
+	md = NewMethodAndPrice(s.memorySearch3, (1<<6)*vm.OpcodePriceMultiplier, callflag.NoneFlag)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("memorySearch", smartcontract.IntegerType,
@@ -152,35 +153,35 @@ func newStd() *Std {
 		manifest.NewParameter("value", smartcontract.ByteArrayType),
 		manifest.NewParameter("start", smartcontract.IntegerType),
 		manifest.NewParameter("backward", smartcontract.BoolType))
-	md = NewMethodAndPrice(s.memorySearch4, 1<<6, callflag.NoneFlag)
+	md = NewMethodAndPrice(s.memorySearch4, (1<<6)*vm.OpcodePriceMultiplier, callflag.NoneFlag)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("stringSplit", smartcontract.ArrayType,
 		manifest.NewParameter("str", smartcontract.StringType),
 		manifest.NewParameter("separator", smartcontract.StringType))
-	md = NewMethodAndPrice(s.stringSplit2, 1<<8, callflag.NoneFlag)
+	md = NewMethodAndPrice(s.stringSplit2, (1<<8)*vm.OpcodePriceMultiplier, callflag.NoneFlag)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("stringSplit", smartcontract.ArrayType,
 		manifest.NewParameter("str", smartcontract.StringType),
 		manifest.NewParameter("separator", smartcontract.StringType),
 		manifest.NewParameter("removeEmptyEntries", smartcontract.BoolType))
-	md = NewMethodAndPrice(s.stringSplit3, 1<<8, callflag.NoneFlag)
+	md = NewMethodAndPrice(s.stringSplit3, (1<<8)*vm.OpcodePriceMultiplier, callflag.NoneFlag)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("strLen", smartcontract.IntegerType,
 		manifest.NewParameter("str", smartcontract.StringType))
-	md = NewMethodAndPrice(s.strLen, 1<<8, callflag.NoneFlag)
+	md = NewMethodAndPrice(s.strLen, (1<<8)*vm.OpcodePriceMultiplier, callflag.NoneFlag)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("hexEncode", smartcontract.StringType,
 		manifest.NewParameter("bytes", smartcontract.ByteArrayType))
-	md = NewMethodAndPrice(s.hexEncode, 1<<5, callflag.NoneFlag, config.HFFaun)
+	md = NewMethodAndPrice(s.hexEncode, (1<<5)*vm.OpcodePriceMultiplier, callflag.NoneFlag, config.HFFaun)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("hexDecode", smartcontract.ByteArrayType,
 		manifest.NewParameter("str", smartcontract.StringType))
-	md = NewMethodAndPrice(s.hexDecode, 1<<5, callflag.NoneFlag, config.HFFaun)
+	md = NewMethodAndPrice(s.hexDecode, (1<<5)*vm.OpcodePriceMultiplier, callflag.NoneFlag, config.HFFaun)
 	s.AddMethod(md, desc)
 
 	return s

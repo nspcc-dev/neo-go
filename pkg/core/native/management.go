@@ -95,7 +95,7 @@ func NewManagement() *Management {
 
 	desc := NewDescriptor("getContract", smartcontract.ArrayType,
 		manifest.NewParameter("hash", smartcontract.Hash160Type))
-	md := NewMethodAndPrice(m.getContract, 1<<15, callflag.ReadStates)
+	md := NewMethodAndPrice(m.getContract, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	m.AddMethod(md, desc)
 
 	desc = NewDescriptor("deploy", smartcontract.ArrayType,
@@ -125,36 +125,36 @@ func NewManagement() *Management {
 	m.AddMethod(md, desc)
 
 	desc = NewDescriptor("destroy", smartcontract.VoidType)
-	md = NewMethodAndPriceDeferrable(m.destroyDeferrableV0, 1<<15, callflag.States|callflag.AllowNotify, config.HFDefault, config.HFGorgon)
+	md = NewMethodAndPriceDeferrable(m.destroyDeferrableV0, (1<<15)*vm.OpcodePriceMultiplier, callflag.States|callflag.AllowNotify, config.HFDefault, config.HFGorgon)
 	m.AddMethod(md, desc)
 
 	desc = NewDescriptor("destroy", smartcontract.VoidType)
-	md = NewMethodAndPriceDeferrable(m.destroyDeferrableV1, 1<<15, callflag.States|callflag.AllowNotify, config.HFGorgon)
+	md = NewMethodAndPriceDeferrable(m.destroyDeferrableV1, (1<<15)*vm.OpcodePriceMultiplier, callflag.States|callflag.AllowNotify, config.HFGorgon)
 	m.AddMethod(md, desc)
 
 	desc = NewDescriptor("getMinimumDeploymentFee", smartcontract.IntegerType)
-	md = NewMethodAndPrice(m.getMinimumDeploymentFee, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(m.getMinimumDeploymentFee, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	m.AddMethod(md, desc)
 
 	desc = NewDescriptor("setMinimumDeploymentFee", smartcontract.VoidType,
 		manifest.NewParameter("value", smartcontract.IntegerType))
-	md = NewMethodAndPrice(m.setMinimumDeploymentFee, 1<<15, callflag.States)
+	md = NewMethodAndPrice(m.setMinimumDeploymentFee, (1<<15)*vm.OpcodePriceMultiplier, callflag.States)
 	m.AddMethod(md, desc)
 
 	desc = NewDescriptor("hasMethod", smartcontract.BoolType,
 		manifest.NewParameter("hash", smartcontract.Hash160Type),
 		manifest.NewParameter("method", smartcontract.StringType),
 		manifest.NewParameter("pcount", smartcontract.IntegerType))
-	md = NewMethodAndPrice(m.hasMethod, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(m.hasMethod, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	m.AddMethod(md, desc)
 
 	desc = NewDescriptor("getContractById", smartcontract.ArrayType,
 		manifest.NewParameter("id", smartcontract.IntegerType))
-	md = NewMethodAndPrice(m.getContractByID, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(m.getContractByID, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	m.AddMethod(md, desc)
 
 	desc = NewDescriptor("getContractHashes", smartcontract.InteropInterfaceType)
-	md = NewMethodAndPrice(m.getContractHashes, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(m.getContractHashes, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	m.AddMethod(md, desc)
 
 	hashParam := manifest.NewParameter("Hash", smartcontract.Hash160Type)
@@ -172,7 +172,7 @@ func NewManagement() *Management {
 
 	desc = NewDescriptor("isContract", smartcontract.BoolType,
 		manifest.NewParameter("hash", smartcontract.Hash160Type))
-	md = NewMethodAndPrice(m.isContract, 1<<14, callflag.ReadStates, config.HFEchidna)
+	md = NewMethodAndPrice(m.isContract, (1<<14)*vm.OpcodePriceMultiplier, callflag.ReadStates, config.HFEchidna)
 	m.AddMethod(md, desc)
 
 	return m
