@@ -96,9 +96,9 @@ func TestDeployGetUpdateContract(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, contract, refContract)
 
-	refContract, err = GetContractByID(d, mgmt.ID, contract.ID)
+	refHash, err := GetContractScriptHash(d, mgmt.ID, contract.ID)
 	require.NoError(t, err)
-	require.Equal(t, contract, refContract)
+	require.Equal(t, h, refHash)
 
 	upContract, err := mgmt.Update(ic, h, ne, manif)
 	refContract.UpdateCounter++
