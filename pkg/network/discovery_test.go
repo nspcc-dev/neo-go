@@ -97,7 +97,7 @@ func TestDefaultDiscoverer(t *testing.T) {
 	ts.dialCh = make(chan string)
 	d := NewDefaultDiscovery(nil, time.Second/16, ts)
 
-	d.tryMaxWait = 1 // Don't waste time.
+	tryMaxWait = 1 // Don't waste time.
 	var set1 = []string{"1.1.1.1:10333", "2.2.2.2:10333"}
 	slices.Sort(set1)
 
@@ -226,7 +226,7 @@ func TestSeedDiscovery(t *testing.T) {
 	slices.Sort(seeds)
 
 	d := NewDefaultDiscovery(seeds, time.Second/10, ts)
-	d.tryMaxWait = 1 // Don't waste time.
+	tryMaxWait = 1 // Don't waste time.
 
 	d.RequestRemote(len(seeds))
 	for range connRetries * 2 {
