@@ -11,6 +11,7 @@ import (
 	"github.com/nspcc-dev/neo-go/pkg/compiler"
 	"github.com/nspcc-dev/neo-go/pkg/smartcontract/trigger"
 	"github.com/nspcc-dev/neo-go/pkg/vm"
+	"github.com/nspcc-dev/neo-go/pkg/vm/opcode"
 	"github.com/nspcc-dev/neo-go/pkg/vm/stackitem"
 	"github.com/stretchr/testify/require"
 )
@@ -214,6 +215,40 @@ func TestTypeAssertion(t *testing.T) {
 		require.Equal(t, stackitem.BufferT, v.Estack().Peek(0).Item().Type())
 		assertResult(t, v, []byte{42})
 	})
+	t.Run("converts mutable nested struct fields", func(t *testing.T) {
+		const src = `package foo
+	        type value struct { v nestedValue }
+	        type nestedValue struct { data []byte }
+	        func Main(data []byte) []byte {
+	            var item any = value{v: nestedValue{data: data}}
+	            return item.(value).v.data
+	        }`
+
+		v := vmAndCompile(t, src)
+		v.Estack().PushItem(stackitem.NewByteArray([]byte{42}))
+
+		require.NoError(t, v.Run())
+		require.Equal(t, 1, v.Estack().Len())
+		require.Equal(t, stackitem.BufferT, v.Estack().Peek(0).Item().Type())
+		assertResult(t, v, []byte{42})
+	})
+
+	t.Run("converts mutable array elements", func(t *testing.T) {
+		const src = `package foo
+	        func Main(data []byte) []byte {
+	            var item any = [][]byte{data}
+	            return item.([][]byte)[0]
+	        }`
+
+		v := vmAndCompile(t, src)
+		v.Estack().PushItem(stackitem.NewByteArray([]byte{42}))
+
+		require.NoError(t, v.Run())
+		require.Equal(t, 1, v.Estack().Len())
+		require.Equal(t, stackitem.BufferT, v.Estack().Peek(0).Item().Type())
+		assertResult(t, v, []byte{42})
+	})
+
 	t.Run("allows mutable struct field assignment", func(t *testing.T) {
 		src := `package foo
 			type value struct {
@@ -228,6 +263,156 @@ func TestTypeAssertion(t *testing.T) {
 
 		eval(t, src, big.NewInt(43))
 	})
+}
+
+func TestTypeAssertionMutableContainers(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		value string
+		typ   string
+		field string
+	}{
+		{"slice", "[][]byte{data, data}", "[][]byte", "v[1]"},
+		{"array", "[2][]byte{data, data}", "[2][]byte", "v[1]"},
+		{"slice of structs", "[]nestedValue{{data: data}, {data: data}}", "[]nestedValue", "v[1].data"},
+		{"array of structs", "[2]nestedValue{{data: data}, {data: data}}", "[2]nestedValue", "v[1].data"},
+		{"struct slice struct", "value{items: []nestedValue{{data: data}, {data: data}}}", "value", "v.items[1].data"},
+		{"nested slices", "[][][]byte{{data}, {data, data}}", "[][][]byte", "v[1][1]"},
+		{"named slice", "values{{data: data}, {data: data}}", "values", "v[1].data"},
+		{"nested pointer", "value{ptr: &nestedValue{data: data}}", "value", "v.ptr.data"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := fmt.Sprintf(`package foo
+				type bytes []byte
+				type nestedValue struct { n int; data bytes; s string }
+				type values []nestedValue
+				type value struct { items []nestedValue; ptr *nestedValue }
+				func Main(data []byte) []byte {
+					var item any = %s
+					v := item.(%s)
+					%s[0]++
+					return %s
+				}`, tc.value, tc.typ, tc.field, tc.field)
+			v := vmAndCompile(t, src)
+			v.Estack().PushItem(stackitem.NewByteArray([]byte{42}))
+			require.NoError(t, v.Run())
+			require.Equal(t, 1, v.Estack().Len())
+			require.Equal(t, stackitem.BufferT, v.Estack().Peek(0).Item().Type())
+			assertResult(t, v, []byte{43})
+		})
+	}
+}
+
+func TestTypeAssertionRecursiveFields(t *testing.T) {
+	const src = `package foo
+		type value struct { data []byte; next *value; children []value }
+		func Main(data []byte) int {
+			var item any = value{
+				data: data,
+				next: &value{data: data, next: &value{data: data}},
+				children: []value{{data: data}, {data: data}},
+			}
+			v := item.(value)
+			v.data[0]++
+			v.next.data[0]++
+			v.next.next.data[0]++
+			v.children[0].data[0]++
+			v.children[1].data[0]++
+			return int(v.data[0]) + int(v.next.data[0]) + int(v.next.next.data[0]) +
+				int(v.children[0].data[0]) + int(v.children[1].data[0])
+		}`
+	v := vmAndCompile(t, src)
+	v.Estack().PushItem(stackitem.NewByteArray([]byte{42}))
+	runAndCheck(t, v, big.NewInt(215))
+}
+
+func TestTypeAssertionPreservesStructReferences(t *testing.T) {
+	const src = `package foo
+		type value struct { data []byte; n int }
+		func Main(data []byte) int {
+			p := &value{data: data}
+			var item any = []*value{p, p}
+			v := item.([]*value)
+			v[0].data[0]++
+			v[1].n = 7
+			return int(p.data[0]) + p.n
+		}`
+	v := vmAndCompile(t, src)
+	v.Estack().PushItem(stackitem.NewByteArray([]byte{42}))
+	runAndCheck(t, v, big.NewInt(50))
+}
+
+func TestTypeAssertionSliceElements(t *testing.T) {
+	const src = `package foo
+		func Main(item any) [][]byte { return item.([][]byte) }`
+	for _, size := range []int{0, 1, 2, 1024} {
+		t.Run(fmt.Sprint(size), func(t *testing.T) {
+			items := make([]stackitem.Item, size)
+			for i := range items {
+				items[i] = stackitem.NewByteArray([]byte{byte(i)})
+			}
+			v := vmAndCompile(t, src)
+			v.Estack().PushItem(stackitem.NewArray(items))
+			require.NoError(t, v.Run())
+			require.Equal(t, 1, v.Estack().Len())
+			result := v.Estack().Pop().Item().Value().([]stackitem.Item)
+			require.Len(t, result, size)
+			for i := range result {
+				require.Equal(t, stackitem.NewBuffer([]byte{byte(i)}), result[i])
+			}
+		})
+	}
+	t.Run("nil and buffer elements", func(t *testing.T) {
+		buffer := stackitem.NewBuffer([]byte{42})
+		v := vmAndCompile(t, src)
+		v.Estack().PushItem(stackitem.NewArray([]stackitem.Item{stackitem.Null{}, buffer}))
+		require.NoError(t, v.Run())
+		require.Equal(t, 1, v.Estack().Len())
+		result := v.Estack().Pop().Item().Value().([]stackitem.Item)
+		require.Equal(t, stackitem.Null{}, result[0])
+		require.Same(t, buffer, result[1])
+	})
+	t.Run("nil slice", func(t *testing.T) {
+		v := vmAndCompile(t, src)
+		v.Estack().PushItem(stackitem.Null{})
+		runAndCheck(t, v, nil)
+	})
+}
+
+func TestTypeAssertionUnchangedScript(t *testing.T) {
+	for _, tc := range []struct {
+		typ     string
+		neoType stackitem.Type
+	}{
+		{"struct { n int; s string }", stackitem.StructT},
+		{"struct { v struct { data []int }; items [][]string }", stackitem.StructT},
+		{"[]int", stackitem.ArrayT},
+		{"[][]string", stackitem.ArrayT},
+		{"[]struct { n int; s string }", stackitem.ArrayT},
+		{"[2][]int", stackitem.StructT},
+		{"struct { next *value; children []value; n int }", stackitem.StructT},
+		{"[]byte", stackitem.BufferT},
+	} {
+		t.Run(tc.typ, func(t *testing.T) {
+			src := fmt.Sprintf(`package foo
+				type value %s
+				func Main(item any) any { return item.(value) }`, tc.typ)
+			script, err := compiler.Compile("foo.go", strings.NewReader(src))
+			require.NoError(t, err)
+			expected := []byte{
+				byte(opcode.INITSLOT), 0, 1,
+				byte(opcode.LDARG0), byte(opcode.DUP),
+				byte(opcode.ISTYPE), byte(tc.neoType),
+				byte(opcode.JMPIF), 4,
+				byte(opcode.CONVERT), byte(tc.neoType),
+			}
+			if tc.typ == "[2][]int" {
+				expected = append(expected, byte(opcode.NEWARRAY0), byte(opcode.DUP),
+					byte(opcode.ROT), byte(opcode.APPEND), byte(opcode.POPITEM))
+			}
+			require.Equal(t, append(expected, byte(opcode.RET)), script)
+		})
+	}
 }
 
 func TestTypeAssertionWithOK(t *testing.T) {
