@@ -76,12 +76,12 @@ func newNEP17Native(name string, id int32, onManifestConstruction func(m *manife
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("totalSupply", smartcontract.IntegerType)
-	md = NewMethodAndPrice(n.TotalSupply, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(n.TotalSupply, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("balanceOf", smartcontract.IntegerType,
 		manifest.NewParameter("account", smartcontract.Hash160Type))
-	md = NewMethodAndPrice(n.balanceOf, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(n.balanceOf, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	n.AddMethod(md, desc)
 
 	transferParams := []manifest.Parameter{
@@ -92,8 +92,8 @@ func newNEP17Native(name string, id int32, onManifestConstruction func(m *manife
 	desc = NewDescriptor("transfer", smartcontract.BoolType,
 		append(transferParams, manifest.NewParameter("data", smartcontract.AnyType))...,
 	)
-	md = NewMethodAndPriceDeferrable(n.transferDeferrable, 1<<17, callflag.States|callflag.AllowCall|callflag.AllowNotify)
-	md.StorageFee = 50
+	md = NewMethodAndPriceDeferrable(n.transferDeferrable, (1<<17)*vm.OpcodePriceMultiplier, callflag.States|callflag.AllowCall|callflag.AllowNotify)
+	md.StorageFee = 50 * vm.OpcodePriceMultiplier
 	n.AddMethod(md, desc)
 
 	eDesc := NewEventDescriptor("Transfer", transferParams...)
@@ -374,17 +374,19 @@ func NewDescriptor(name string, ret smartcontract.ParamType, ps ...manifest.Para
 
 // NewMethodAndPrice builds method with the provided descriptor and ActiveFrom/ActiveTill hardfork
 // values consequently specified via activations. [config.HFDefault] specified as ActiveFrom is treated
-// as active starting from the genesis block.
+// as active starting from the genesis block. cpuFee is specified in 10^-11 GAS units.
 func NewMethodAndPrice(f interop.Method, cpuFee int64, flags callflag.CallFlag, activations ...config.Hardfork) *interop.MethodAndPrice {
 	return newMethodAndPriceInternal(f, nil, cpuFee, flags, activations...)
 }
 
 // NewMethodAndPriceDeferrable works similar to NewMethodAndPrice except that it expects a deferrable
 // method handler that processes the result via callback instead of direct return.
+// cpuFee is specified in 10^-11 GAS units.
 func NewMethodAndPriceDeferrable(f interop.DeferrableMethod, cpuFee int64, flags callflag.CallFlag, activations ...config.Hardfork) *interop.MethodAndPrice {
 	return newMethodAndPriceInternal(nil, f, cpuFee, flags, activations...)
 }
 
+// newMethodAndPriceInternal builds a method with cpuFee in 10^-11 GAS units.
 func newMethodAndPriceInternal(f interop.Method, fDeferrable interop.DeferrableMethod, cpuFee int64, flags callflag.CallFlag, activations ...config.Hardfork) *interop.MethodAndPrice {
 	md := &interop.MethodAndPrice{
 		HFSpecificMethodAndPrice: interop.HFSpecificMethodAndPrice{
