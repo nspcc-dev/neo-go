@@ -13,6 +13,7 @@ import (
 
 	"github.com/nspcc-dev/neo-go/pkg/config"
 	"github.com/nspcc-dev/neo-go/pkg/core/dao"
+	"github.com/nspcc-dev/neo-go/pkg/core/fee"
 	"github.com/nspcc-dev/neo-go/pkg/core/interop"
 	"github.com/nspcc-dev/neo-go/pkg/core/interop/runtime"
 	istorage "github.com/nspcc-dev/neo-go/pkg/core/interop/storage"
@@ -116,6 +117,9 @@ const (
 	// maxGetCandidatesRespLen is the maximum number of candidates to return from the
 	// getCandidates method.
 	maxGetCandidatesRespLen = 256
+
+	// Price for NEO.transfer since [config.HFIara] in 10^-11 GAS units.
+	neoTransferPriceSinceIara = 10372916
 )
 
 var (
@@ -198,7 +202,9 @@ func NewNEO(cfg config.ProtocolConfiguration, gas IGAS) *NEO {
 	desc := NewDescriptor("unclaimedGas", smartcontract.IntegerType,
 		manifest.NewParameter("account", smartcontract.Hash160Type),
 		manifest.NewParameter("end", smartcontract.IntegerType))
-	md := NewMethodAndPrice(n.unclaimedGas, 1<<17, callflag.ReadStates)
+	md := NewMethodAndPrice(n.unclaimedGas, 1<<17, callflag.ReadStates, config.HFDefault, config.HFIara)
+	n.AddMethod(md, desc)
+	md = NewMethodAndPrice(n.unclaimedGas, fee.StorageAccessPrice, callflag.ReadStates, config.HFIara)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("registerCandidate", smartcontract.BoolType,
@@ -214,7 +220,9 @@ func NewNEO(cfg config.ProtocolConfiguration, gas IGAS) *NEO {
 	md = NewMethodAndPrice(n.unregisterCandidate, 1<<16, callflag.States, config.HFDefault, config.HFEchidna)
 	n.AddMethod(md, desc)
 
-	md = NewMethodAndPrice(n.unregisterCandidate, 1<<16, callflag.States|callflag.AllowNotify, config.HFEchidna)
+	md = NewMethodAndPrice(n.unregisterCandidate, 1<<16, callflag.States|callflag.AllowNotify, config.HFEchidna, config.HFIara)
+	n.AddMethod(md, desc)
+	md = NewMethodAndPriceScaled(n.unregisterCandidate, fee.CheckWitnessBasePrice+fee.StorageAccessPrice, callflag.States|callflag.AllowNotify, config.HFIara)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("onNEP17Payment", smartcontract.VoidType,
@@ -230,55 +238,87 @@ func NewNEO(cfg config.ProtocolConfiguration, gas IGAS) *NEO {
 	md = NewMethodAndPriceDeferrable(n.voteDeferrable, 1<<16, callflag.States, config.HFDefault, config.HFEchidna)
 	n.AddMethod(md, desc)
 
-	md = NewMethodAndPriceDeferrable(n.voteDeferrable, 1<<16, callflag.States|callflag.AllowNotify, config.HFEchidna)
+	md = NewMethodAndPriceDeferrable(n.voteDeferrable, 1<<16, callflag.States|callflag.AllowNotify, config.HFEchidna, config.HFIara)
+	n.AddMethod(md, desc)
+	md = NewMethodAndPriceScaledDeferrable(n.voteDeferrable, fee.CheckWitnessBasePrice+fee.StorageAccessPrice, callflag.States|callflag.AllowNotify, config.HFIara)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("getCandidates", smartcontract.ArrayType)
-	md = NewMethodAndPrice(n.getCandidatesCall, 1<<22, callflag.ReadStates)
+	md = NewMethodAndPrice(n.getCandidatesCall, 1<<22, callflag.ReadStates, config.HFDefault, config.HFIara)
+	n.AddMethod(md, desc)
+	md = NewMethodAndPrice(n.getCandidatesCall, fee.StorageAccessPrice, callflag.ReadStates, config.HFIara)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("getAllCandidates", smartcontract.InteropInterfaceType)
-	md = NewMethodAndPrice(n.getAllCandidatesCall, 1<<22, callflag.ReadStates)
+	md = NewMethodAndPrice(n.getAllCandidatesCall, 1<<22, callflag.ReadStates, config.HFDefault, config.HFIara)
+	n.AddMethod(md, desc)
+	md = NewMethodAndPrice(n.getAllCandidatesCall, fee.StorageAccessPrice, callflag.ReadStates, config.HFIara)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("getCandidateVote", smartcontract.IntegerType,
 		manifest.NewParameter("pubKey", smartcontract.PublicKeyType))
-	md = NewMethodAndPrice(n.getCandidateVoteCall, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(n.getCandidateVoteCall, 1<<15, callflag.ReadStates, config.HFDefault, config.HFIara)
+	n.AddMethod(md, desc)
+	md = NewMethodAndPrice(n.getCandidateVoteCall, fee.StorageAccessPrice, callflag.ReadStates, config.HFIara)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("getAccountState", smartcontract.ArrayType,
 		manifest.NewParameter("account", smartcontract.Hash160Type))
-	md = NewMethodAndPrice(n.getAccountState, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(n.getAccountState, 1<<15, callflag.ReadStates, config.HFDefault, config.HFIara)
+	n.AddMethod(md, desc)
+	md = NewMethodAndPrice(n.getAccountState, fee.StorageAccessPrice, callflag.ReadStates, config.HFDefault)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("getCommittee", smartcontract.ArrayType)
-	md = NewMethodAndPrice(n.getCommittee, 1<<16, callflag.ReadStates)
+	md = NewMethodAndPrice(n.getCommittee, 1<<16, callflag.ReadStates, config.HFDefault, config.HFIara)
+	n.AddMethod(md, desc)
+	md = NewMethodAndPrice(n.getCommittee, fee.StorageAccessPrice, callflag.ReadStates, config.HFIara)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("getCommitteeAddress", smartcontract.Hash160Type)
-	md = NewMethodAndPrice(n.getCommitteeAddress, 1<<16, callflag.ReadStates, config.HFCockatrice)
+	md = NewMethodAndPrice(n.getCommitteeAddress, 1<<16, callflag.ReadStates, config.HFCockatrice, config.HFIara)
+	n.AddMethod(md, desc)
+	md = NewMethodAndPrice(n.getCommitteeAddress, fee.StorageAccessPrice, callflag.ReadStates, config.HFIara)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("getNextBlockValidators", smartcontract.ArrayType)
-	md = NewMethodAndPrice(n.getNextBlockValidators, 1<<16, callflag.ReadStates)
+	md = NewMethodAndPrice(n.getNextBlockValidators, 1<<16, callflag.ReadStates, config.HFDefault, config.HFIara)
+	n.AddMethod(md, desc)
+	md = NewMethodAndPrice(n.getNextBlockValidators, fee.StorageAccessPrice, callflag.ReadStates, config.HFIara)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("getGasPerBlock", smartcontract.IntegerType)
-	md = NewMethodAndPrice(n.getGASPerBlock, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(n.getGASPerBlock, 1<<15, callflag.ReadStates, config.HFDefault, config.HFIara)
+	n.AddMethod(md, desc)
+	md = NewMethodAndPrice(n.getGASPerBlock, fee.StorageAccessPrice, callflag.ReadStates, config.HFIara)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("setGasPerBlock", smartcontract.VoidType,
 		manifest.NewParameter("gasPerBlock", smartcontract.IntegerType))
-	md = NewMethodAndPrice(n.setGASPerBlock, 1<<15, callflag.States)
+	md = NewMethodAndPrice(n.setGASPerBlock, 1<<15, callflag.States, config.HFDefault, config.HFIara)
+	n.AddMethod(md, desc)
+	md = NewMethodAndPrice(n.setGASPerBlock, fee.StorageAccessPrice, callflag.States, config.HFIara)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("getRegisterPrice", smartcontract.IntegerType)
-	md = NewMethodAndPrice(n.getRegisterPrice, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(n.getRegisterPrice, 1<<15, callflag.ReadStates, config.HFDefault, config.HFIara)
+	n.AddMethod(md, desc)
+	md = NewMethodAndPrice(n.getRegisterPrice, fee.StorageAccessPrice, callflag.ReadStates, config.HFIara)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("setRegisterPrice", smartcontract.VoidType,
 		manifest.NewParameter("registerPrice", smartcontract.IntegerType))
-	md = NewMethodAndPrice(n.setRegisterPrice, 1<<15, callflag.States)
+	md = NewMethodAndPrice(n.setRegisterPrice, 1<<15, callflag.States, config.HFDefault, config.HFIara)
+	n.AddMethod(md, desc)
+	md = NewMethodAndPrice(n.setRegisterPrice, 1<<15, callflag.States, config.HFIara)
+	n.AddMethod(md, desc)
+
+	desc = NewDescriptor("transfer", smartcontract.BoolType,
+		manifest.NewParameter("from", smartcontract.Hash160Type),
+		manifest.NewParameter("to", smartcontract.Hash160Type),
+		manifest.NewParameter("amount", smartcontract.IntegerType),
+		manifest.NewParameter("data", smartcontract.AnyType))
+	md = NewMethodAndPriceDeferrable(n.transferDeferrable, neoTransferPriceSinceIara, callflag.States|callflag.AllowCall|callflag.AllowNotify, config.HFIara)
 	n.AddMethod(md, desc)
 
 	eDesc := NewEventDescriptor("CandidateStateChanged",
@@ -958,10 +998,16 @@ func (n *NEO) RegisterCandidateInternal(ic *interop.Context, pub *keys.PublicKey
 
 func (n *NEO) unregisterCandidate(ic *interop.Context, args []stackitem.Item) stackitem.Item {
 	pub := toPublicKey(args[0])
-	ok, err := runtime.CheckKeyedWitness(ic, pub)
+	ok, rulesCount, err := runtime.CheckHashedWitnessWithRulesCount(ic, pub.GetScriptHash())
 	if err != nil {
 		panic(err)
-	} else if !ok {
+	}
+	if ic.IsHardforkEnabled(config.HFIara) {
+		if err := ic.VM.AddFemtoGas(ic.BaseExecFee() * fee.CheckWitnessPricePerRule * int64(rulesCount)); err != nil {
+			panic(err)
+		}
+	}
+	if !ok {
 		return stackitem.NewBool(false)
 	}
 	err = n.UnregisterCandidateInternal(ic, pub)
@@ -1012,10 +1058,15 @@ func (n *NEO) voteDeferrable(ic *interop.Context, args []stackitem.Item, popArgs
 	if _, ok := args[1].(stackitem.Null); !ok {
 		pub = toPublicKey(args[1])
 	}
-	ok, err := runtime.CheckHashedWitness(ic, acc)
+	ok, rulesCount, err := runtime.CheckHashedWitnessWithRulesCount(ic, acc)
 	if err != nil {
 		popArgsPushRes(stackitem.NewBool(false))
 		return
+	}
+	if ic.IsHardforkEnabled(config.HFIara) {
+		if err := ic.VM.AddFemtoGas(ic.BaseExecFee() * fee.CheckWitnessPricePerRule * int64(rulesCount)); err != nil {
+			panic(err)
+		}
 	}
 	if !ok {
 		popArgsPushRes(stackitem.NewBool(false))

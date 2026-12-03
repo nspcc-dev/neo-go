@@ -7,6 +7,7 @@ import (
 
 	"github.com/nspcc-dev/neo-go/pkg/config"
 	"github.com/nspcc-dev/neo-go/pkg/core/dao"
+	"github.com/nspcc-dev/neo-go/pkg/core/fee"
 	"github.com/nspcc-dev/neo-go/pkg/core/interop"
 	"github.com/nspcc-dev/neo-go/pkg/core/interop/contract"
 	"github.com/nspcc-dev/neo-go/pkg/core/interop/runtime"
@@ -21,8 +22,15 @@ import (
 	"github.com/nspcc-dev/neo-go/pkg/vm/stackitem"
 )
 
-// prefixAccount is the standard prefix used to store account data.
-const prefixAccount = 20
+const (
+	// prefixAccount is the standard prefix used to store account data.
+	prefixAccount = 20
+
+	// Price for symbol since [config.HFIara] in 10^-11 GAS units.
+	symbolPriceSinceIara = 10372
+	// Price for decimals since [config.HFIara] in 10^-11 GAS units.
+	decimalsPriceSinceIara = 9866
+)
 
 // makeAccountKey creates a key from the account script hash.
 func makeAccountKey(h util.Uint160) []byte {
@@ -68,20 +76,28 @@ func newNEP17Native(name string, id int32, onManifestConstruction func(m *manife
 	})}
 
 	desc := NewDescriptor("symbol", smartcontract.StringType)
-	md := NewMethodAndPrice(n.Symbol, 0, callflag.NoneFlag)
+	md := NewMethodAndPrice(n.Symbol, 0, callflag.NoneFlag, config.HFDefault, config.HFIara)
+	n.AddMethod(md, desc)
+	md = NewMethodAndPrice(n.Symbol, symbolPriceSinceIara, callflag.NoneFlag, config.HFIara)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("decimals", smartcontract.IntegerType)
-	md = NewMethodAndPrice(n.Decimals, 0, callflag.NoneFlag)
+	md = NewMethodAndPrice(n.Decimals, 0, callflag.NoneFlag, config.HFDefault, config.HFIara)
+	n.AddMethod(md, desc)
+	md = NewMethodAndPrice(n.Decimals, decimalsPriceSinceIara, callflag.NoneFlag, config.HFIara)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("totalSupply", smartcontract.IntegerType)
-	md = NewMethodAndPrice(n.TotalSupply, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(n.TotalSupply, 1<<15, callflag.ReadStates, config.HFDefault, config.HFIara)
+	n.AddMethod(md, desc)
+	md = NewMethodAndPrice(n.TotalSupply, fee.StorageAccessPrice, callflag.ReadStates, config.HFIara)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("balanceOf", smartcontract.IntegerType,
 		manifest.NewParameter("account", smartcontract.Hash160Type))
-	md = NewMethodAndPrice(n.balanceOf, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(n.balanceOf, 1<<15, callflag.ReadStates, config.HFDefault, config.HFIara)
+	n.AddMethod(md, desc)
+	md = NewMethodAndPrice(n.balanceOf, fee.StorageAccessPrice, callflag.ReadStates, config.HFIara)
 	n.AddMethod(md, desc)
 
 	transferParams := []manifest.Parameter{
@@ -92,7 +108,7 @@ func newNEP17Native(name string, id int32, onManifestConstruction func(m *manife
 	desc = NewDescriptor("transfer", smartcontract.BoolType,
 		append(transferParams, manifest.NewParameter("data", smartcontract.AnyType))...,
 	)
-	md = NewMethodAndPriceDeferrable(n.transferDeferrable, 1<<17, callflag.States|callflag.AllowCall|callflag.AllowNotify)
+	md = NewMethodAndPriceDeferrable(n.transferDeferrable, 1<<17, callflag.States|callflag.AllowCall|callflag.AllowNotify, config.HFDefault, config.HFIara)
 	md.StorageFee = 50
 	n.AddMethod(md, desc)
 
