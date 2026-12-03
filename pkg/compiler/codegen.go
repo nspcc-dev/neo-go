@@ -1160,22 +1160,24 @@ func (c *codegen) Visit(node ast.Node) ast.Visitor {
 		default:
 			c.saveSequencePoint(n.Pos(), n.End())
 		}
-		switch fun := n.Fun.(type) {
-		case *ast.ParenExpr:
-			if tv := c.typeAndValueOf(fun); tv.IsType() {
-				if _, ok := tv.Type.Underlying().(*types.Signature); !ok {
-					// Other parenthesized conversions, e.g. (string)([]byte{1, 2}),
-					// may require a conversion between representations which
-					// isn't handled here yet.
-					c.prog.Err = fmt.Errorf("parenthesized type conversion to %s is not supported", tv.Type)
-					return nil
-				}
-				// Parenthesized type conversion, e.g. (func() int)(x).
-				// Conversions between func types are no-ops in NeoVM, so
-				// just evaluate the argument being converted.
-				ast.Walk(c, n.Args[0])
+		fun := n.Fun
+		if tv := c.typeAndValueOf(fun); tv.IsType() {
+			if isSliceToArrayPointer(c.typeOf(n.Args[0]), tv.Type) {
+				c.prog.Err = fmt.Errorf("conversion from %s to %s is not supported", c.typeOf(n.Args[0]), tv.Type)
 				return nil
 			}
+			if _, ok := tv.Type.Underlying().(*types.Chan); ok {
+				c.prog.Err = fmt.Errorf("conversion to %s is not supported", tv.Type)
+				return nil
+			}
+			if p, ok := fun.(*ast.ParenExpr); ok {
+				// Parenthesized type conversion, e.g. (string)(x), is handled
+				// the same way as the non-parenthesized one, e.g. string(x).
+				fun = ast.Unparen(p)
+			}
+		}
+		switch fun := fun.(type) {
+		case *ast.ParenExpr:
 			// Parenthesized value of func type that is immediately invoked,
 			// e.g. (f)(). Same as a function literal: evaluate n.Fun and
 			// invoke the returned function value.
@@ -1248,10 +1250,18 @@ func (c *codegen) Visit(node ast.Node) ast.Visitor {
 			// [4]int(someSlice), including slice-to-array (Go 1.20).
 			c.emitArrayConversion(typ.(*types.Array))
 			return nil
-		case *ast.InterfaceType:
-			// It's a type conversion into some interface. Programmer is responsible
-			// for the conversion to be appropriate, just load the arg.
+		case *ast.InterfaceType, *ast.FuncType, *ast.MapType, *ast.StarExpr:
+			// Conversions to interface, func, map or pointer types, e.g.
+			// interface{}(x), (func() int)(x), map[string]int(m) or (*T)(p),
+			// are no-ops in NeoVM (for interfaces the programmer is responsible
+			// for the conversion to be appropriate), so just load the arg.
 			ast.Walk(c, n.Args[0])
+			return nil
+		case *ast.StructType:
+			// A conversion to an unnamed struct type, e.g. (struct{ A int })(s),
+			// copies the value the same way T(s) does.
+			ast.Walk(c, n.Args[0])
+			c.emitCloneContainer()
 			return nil
 		case *ast.FuncLit, *ast.CallExpr, *ast.IndexExpr:
 			// The function being called is itself an expression that leaves
