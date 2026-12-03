@@ -48,7 +48,7 @@ func CreateMultisigAccount(ic *interop.Context) error {
 	} else {
 		var invokeFee int64
 		if ic.IsHardforkEnabled(config.HFAspidochelone) {
-			invokeFee = fee.ECDSAVerifyPrice * int64(len(rawPubs))
+			invokeFee = fee.ECDSAVerifyPreHuyao * int64(len(rawPubs))
 		} else {
 			invokeFee = 1 << 8
 		}
@@ -83,7 +83,7 @@ func CreateStandardAccount(ic *interop.Context) error {
 	if !ic.IsHardforkEnabled(config.HFHuyao) {
 		var invokeFee int64
 		if ic.IsHardforkEnabled(config.HFAspidochelone) {
-			invokeFee = fee.ECDSAVerifyPrice
+			invokeFee = fee.ECDSAVerifyPreHuyao
 		} else {
 			invokeFee = 1 << 8
 		}

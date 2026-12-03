@@ -176,7 +176,7 @@ func testCurveCHECKMULTISIGBad(t *testing.T) {
 	})
 	t.Run("gas limit exceeded", func(t *testing.T) {
 		v := initCHECKMULTISIGVM(t, 1, []int{0}, []int{0})
-		v.SetGasLimit(fee.ECDSAVerifyPrice - 1)
+		v.SetGasLimit(fee.ECDSAVerifyPreHuyao - 1)
 		require.Error(t, v.Run())
 	})
 
