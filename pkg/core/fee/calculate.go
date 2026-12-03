@@ -14,9 +14,9 @@ const (
 	// ECDSAVerifyPriceSinceHuyao is a gas price of a single verification since
 	// Huyao hardfork in 10^-11 GAS units.
 	ECDSAVerifyPriceSinceHuyao = 2326967
-	// ReadFromDiskPrice is a gas price of a single storage read since Huyao
-	// hardfork in 10^-11 GAS units.
-	ReadFromDiskPrice = 6799366
+	// StorageAccessPrice is the base price for storage access since Huyao,
+	// calibrated using cold-read benchmarks, in 10^-11 GAS units.
+	StorageAccessPrice = 6799366
 	// ContractCallPrice is a gas price of a single contract call since Huyao
 	// hardfork in 10^-11 GAS units.
 	ContractCallPrice = 2205000

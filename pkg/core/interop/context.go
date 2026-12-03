@@ -510,7 +510,7 @@ func (ic *Context) GetContract(hash util.Uint160) (*state.Contract, error) {
 func (ic *Context) ChargeContractLookup(cs *state.Contract, lookupErr error, activeFrom config.Hardfork) error {
 	if ic.IsHardforkEnabled(activeFrom) &&
 		(errors.Is(lookupErr, storage.ErrKeyNotFound) || (lookupErr == nil && cs.ID >= 0)) {
-		return ic.VM.AddFemtoGas(ic.BaseExecFee() * fee.ReadFromDiskPrice)
+		return ic.VM.AddFemtoGas(ic.BaseExecFee() * fee.StorageAccessPrice)
 	}
 	return nil
 }
