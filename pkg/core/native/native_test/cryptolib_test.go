@@ -3,6 +3,7 @@ package native_test
 import (
 	"encoding/hex"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -435,6 +436,63 @@ func TestCryptolib_Bls12381PointsEQUAL(t *testing.T) {
 		check(t, "a41e586fdd58d39616fea921a855e65417a5732809afc35e28466e3acaeed3d53dd4b97ca398b2f29bf6bbcaca026a6609a42bdeaaeef42813ae225e35c23c61c293e6ecb6759048fb76ac648ba3bc49f0fcf62f73fca38cdc5e7fa5bf511365",
 			hex.EncodeToString(g2),
 			false)
+	})
+}
+
+// TestCryptolib_Bls12381Deserialize_Compat checks canonical and non-canonical encodings
+// of G2 identity point, ref. https://github.com/neo-project/neo/pull/4838. C#
+// node accepts canonical G2 identity starting from Iara, NeoGo always did, so
+// the behaviour doesn't depend on Iara.
+func TestCryptolib_Bls12381Deserialize_Compat(t *testing.T) {
+	identity := make([]byte, bls12381.SizeOfG2AffineCompressed)
+	identity[0] = 0xc0
+	nonzeroX := slices.Clone(identity)
+	nonzeroX[len(nonzeroX)-1] = 1
+	sortFlag := slices.Clone(identity)
+	sortFlag[0] = 0xe0
+
+	check := func(t *testing.T, enableIara bool) {
+		c := newCustomNativeClient(t, nativenames.CryptoLib, func(cfg *config.Blockchain) {
+			cfg.Hardforks = map[string]uint32{
+				config.HFHuyao.String(): 0,
+			}
+		})
+		if enableIara {
+			c.ScheduleHardforks(t, map[config.Hardfork]uint32{
+				config.HFIara: c.Chain.BlockHeight() + 2,
+			})
+			c.AddNewBlock(t)
+		}
+		require.Equal(t, enableIara, c.Chain.IsHardforkEnabled(new(config.HFIara), c.Chain.BlockHeight()+1))
+
+		// Deserialize and serialize back.
+		script := io.NewBufBinWriter()
+		emit.AppCall(script.BinWriter, c.Hash, "bls12381Deserialize", callflag.All, identity)
+		emit.Opcodes(script.BinWriter, opcode.PUSH1, opcode.PACK)
+		emit.AppCallNoArgs(script.BinWriter, c.Hash, "bls12381Serialize", callflag.All)
+		c.InvokeScriptCheckHALT(t, script.Bytes(), c.Signers, stackitem.NewByteArray(identity))
+
+		// Round-trip result is equal to the original point.
+		script.Reset()
+		emit.AppCall(script.BinWriter, c.Hash, "bls12381Deserialize", callflag.All, identity)
+		emit.Opcodes(script.BinWriter, opcode.DUP, opcode.PUSH1, opcode.PACK)
+		emit.AppCallNoArgs(script.BinWriter, c.Hash, "bls12381Serialize", callflag.All)
+		emit.Opcodes(script.BinWriter, opcode.PUSH1, opcode.PACK)
+		emit.AppCallNoArgs(script.BinWriter, c.Hash, "bls12381Deserialize", callflag.All)
+		emit.Opcodes(script.BinWriter, opcode.PUSH2, opcode.PACK)
+		emit.AppCallNoArgs(script.BinWriter, c.Hash, "bls12381Equal", callflag.All)
+		c.InvokeScriptCheckHALT(t, script.Bytes(), c.Signers, stackitem.NewBool(true))
+
+		// Non-canonical identity encodings are rejected.
+		c.InvokeFail(t, "failed to decode bls12381 G2Affine point: invalid infinity point encoding", "bls12381Deserialize", nonzeroX)
+		c.InvokeFail(t, "failed to decode bls12381 G2Affine point: invalid point encoding", "bls12381Deserialize", sortFlag)
+	}
+
+	t.Run("pre-Iara", func(t *testing.T) {
+		check(t, false)
+	})
+	t.Run("post-Iara", func(t *testing.T) {
+		check(t, true)
 	})
 }
 
