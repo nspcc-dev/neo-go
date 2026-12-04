@@ -217,12 +217,12 @@ func TestTypeAssertion(t *testing.T) {
 	})
 	t.Run("converts mutable nested struct fields", func(t *testing.T) {
 		const src = `package foo
-	        type value struct { v nestedValue }
-	        type nestedValue struct { data []byte }
-	        func Main(data []byte) []byte {
-	            var item any = value{v: nestedValue{data: data}}
-	            return item.(value).v.data
-	        }`
+			type value struct { v nestedValue }
+			type nestedValue struct { data []byte }
+			func Main(data []byte) []byte {
+				var item any = value{v: nestedValue{data: data}}
+				return item.(value).v.data
+			}`
 
 		v := vmAndCompile(t, src)
 		v.Estack().PushItem(stackitem.NewByteArray([]byte{42}))
@@ -235,10 +235,10 @@ func TestTypeAssertion(t *testing.T) {
 
 	t.Run("converts mutable array elements", func(t *testing.T) {
 		const src = `package foo
-	        func Main(data []byte) []byte {
-	            var item any = [][]byte{data}
-	            return item.([][]byte)[0]
-	        }`
+			func Main(data []byte) []byte {
+				var item any = [][]byte{data}
+				return item.([][]byte)[0]
+			}`
 
 		v := vmAndCompile(t, src)
 		v.Estack().PushItem(stackitem.NewByteArray([]byte{42}))
@@ -324,6 +324,126 @@ func TestTypeAssertionRecursiveFields(t *testing.T) {
 	v := vmAndCompile(t, src)
 	v.Estack().PushItem(stackitem.NewByteArray([]byte{42}))
 	runAndCheck(t, v, big.NewInt(215))
+}
+
+func TestTypeAssertionNilStruct(t *testing.T) {
+	const src = `package foo
+		type inner struct { data []byte }
+		type outer struct { v inner }
+		func Main(item any) *outer { return item.(*outer) }`
+	v := vmAndCompile(t, src)
+	v.Estack().PushItem(stackitem.Null{})
+	runAndCheck(t, v, nil)
+}
+
+func TestTypeAssertionByteArrays(t *testing.T) {
+	for _, tc := range []struct {
+		typ   string
+		field string
+		item  stackitem.Item
+	}{
+		{"struct { data [4]byte }", "v.data", stackitem.NewStruct([]stackitem.Item{stackitem.NewByteArray([]byte{42, 1, 2, 3})})},
+		{"[][4]byte", "v[0]", stackitem.NewArray([]stackitem.Item{stackitem.NewByteArray([]byte{42, 1, 2, 3})})},
+		{"[1][4]byte", "v[0]", stackitem.NewStruct([]stackitem.Item{stackitem.NewByteArray([]byte{42, 1, 2, 3})})},
+		{"struct { data bytes }", "v.data", stackitem.NewStruct([]stackitem.Item{stackitem.NewByteArray([]byte{42, 1, 2, 3})})},
+	} {
+		t.Run(tc.typ, func(t *testing.T) {
+			src := fmt.Sprintf(`package foo
+				type bytes [4]byte
+				func Main(item any) [4]byte {
+					v := item.(%s)
+					%s[0]++
+					return %s
+				}`, tc.typ, tc.field, tc.field)
+			v := vmAndCompile(t, src)
+			v.Estack().PushItem(tc.item)
+			require.NoError(t, v.Run())
+			require.Equal(t, 1, v.Estack().Len())
+			require.Equal(t, stackitem.BufferT, v.Estack().Peek(0).Item().Type())
+			assertResult(t, v, []byte{43, 1, 2, 3})
+		})
+	}
+}
+
+func TestTypeAssertionRecursiveScriptSize(t *testing.T) {
+	for _, typ := range []string{"node", "*node", "alias"} {
+		for fields := 2; fields <= 5; fields++ {
+			t.Run(fmt.Sprintf("%s/%d", typ, fields), func(t *testing.T) {
+				var decl strings.Builder
+				for i := range fields {
+					fmt.Fprintf(&decl, "n%d *node;", i)
+				}
+				src := fmt.Sprintf(`package foo
+					type node struct { data []byte; %s }
+					type alias = node
+					func Main(item any) any { return item.(%s) }`, decl.String(), typ)
+				v, _, script := vmAndCompileInterop(t, src)
+				t.Logf("script size: %d bytes", len(script))
+				require.LessOrEqual(t, len(script), 160)
+				items := []stackitem.Item{stackitem.NewByteArray([]byte{42})}
+				for range fields {
+					leaf := []stackitem.Item{stackitem.NewByteArray([]byte{42})}
+					for range fields {
+						leaf = append(leaf, stackitem.Null{})
+					}
+					items = append(items, stackitem.NewStruct(leaf))
+				}
+				v.Estack().PushItem(stackitem.NewStruct(items))
+				require.NoError(t, v.Run())
+				require.Equal(t, 1, v.Estack().Len())
+				result := v.Estack().Pop().Item().Value().([]stackitem.Item)
+				require.Equal(t, stackitem.NewBuffer([]byte{42}), result[0])
+				for _, child := range result[1:] {
+					require.Equal(t, stackitem.NewBuffer([]byte{42}), child.Value().([]stackitem.Item)[0])
+				}
+			})
+		}
+	}
+}
+
+func TestTypeAssertionMutuallyRecursiveFields(t *testing.T) {
+	const src = `package foo
+		type node struct { a *link; b *link; data []byte }
+		type link struct { next *node }
+		func Main(item any) int {
+			v := item.(node)
+			v.data[0]++
+			v.a.next.data[0]++
+			v.b.next.data[0]++
+			return int(v.data[0]) + int(v.a.next.data[0]) + int(v.b.next.data[0])
+		}`
+	v, _, script := vmAndCompileInterop(t, src)
+	t.Logf("script size: %d bytes", len(script))
+	require.LessOrEqual(t, len(script), 200)
+	child := func() stackitem.Item {
+		return stackitem.NewStruct([]stackitem.Item{stackitem.NewStruct([]stackitem.Item{
+			stackitem.Null{}, stackitem.Null{}, stackitem.NewByteArray([]byte{42}),
+		})})
+	}
+	v.Estack().PushItem(stackitem.NewStruct([]stackitem.Item{
+		child(), child(), stackitem.NewByteArray([]byte{42}),
+	}))
+	runAndCheck(t, v, big.NewInt(129))
+}
+
+func TestTypeAssertionConversionCalls(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		types string
+		calls int
+	}{
+		{"dead cycle", "type dead struct { next *dead }; type live struct { data []byte; d *dead }", 0},
+		{"nested cycle", "type node struct { data []byte; next *node }; type live struct { n node }", 2},
+		{"shared nested cycle", "type node struct { data []byte; next *node }; type live struct { a node; b node }", 3},
+		{"aliased nested cycle", "type node struct { data []byte; next *alias }; type alias = node; type live struct { a node; b alias }", 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := fmt.Sprintf(`package foo
+				%s
+				func Main(item any) any { return item.(live) }`, tc.types)
+			checkCallCount(t, src, tc.calls, 1, 0)
+		})
+	}
 }
 
 func TestTypeAssertionPreservesStructReferences(t *testing.T) {

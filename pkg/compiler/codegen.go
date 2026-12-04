@@ -274,35 +274,61 @@ func (c *codegen) emitStoreIndexExpr(n *ast.IndexExpr) {
 	emit.Opcodes(c.prog.BinWriter, opcode.ROT, opcode.SETITEM)
 }
 
-func byteSliceConversion(typ types.Type, seen map[types.Type]bool) (needed, recursive bool) {
-	if seen[typ] {
-		return false, true
-	}
-	seen[typ] = true
-	defer delete(seen, typ)
-	if strct, ok := getStruct(typ); ok {
-		for i := range strct.NumFields() {
-			n, r := byteSliceConversion(strct.Field(i).Type(), seen)
-			needed = needed || n
-			recursive = recursive || r
-		}
-		return
-	}
-	switch t := typ.Underlying().(type) {
-	case *types.Slice:
-		if isByte(t.Elem()) {
-			return true, false
-		}
-		return byteSliceConversion(t.Elem(), seen)
-	case *types.Array:
-		return byteSliceConversion(t.Elem(), seen)
-	}
-	return false, false
+type conversionInfo struct {
+	needed, recursive bool
 }
 
-func (c *codegen) emitConvertFields(typ types.Type, labels map[types.Type]uint16) {
-	needed, recursive := byteSliceConversion(typ, make(map[types.Type]bool))
-	if !needed {
+func conversionType(typ types.Type) types.Type {
+	if strct, ok := getStruct(typ); ok {
+		return strct
+	}
+	return types.Unalias(typ)
+}
+
+func byteSliceConversion(typ types.Type, cache map[types.Type]conversionInfo) conversionInfo {
+	typ = conversionType(typ)
+	if info, ok := cache[typ]; ok {
+		return info
+	}
+	var info conversionInfo
+	seen := make(map[types.Type]bool)
+	var visit func(types.Type) bool
+	visit = func(t types.Type) bool {
+		t = conversionType(t)
+		if seen[t] {
+			info.recursive = info.recursive || t == typ
+			return false
+		}
+		seen[t] = true
+		if isByteSliceOrArray(t) {
+			return true
+		}
+		if strct, ok := getStruct(t); ok {
+			var needed bool
+			for field := range strct.Fields() {
+				needed = visit(field.Type()) || needed
+			}
+			return needed
+		}
+		switch t := t.Underlying().(type) {
+		case *types.Slice:
+			return visit(t.Elem())
+		case *types.Array:
+			return visit(t.Elem())
+		}
+		return false
+	}
+	info.needed = visit(typ)
+	info.recursive = info.needed && info.recursive
+	// Back edges can precede byte fields, so cache only complete traversals.
+	cache[typ] = info
+	return info
+}
+
+func (c *codegen) emitConvertFields(typ types.Type, cache map[types.Type]conversionInfo, labels map[types.Type]uint16) {
+	typ = conversionType(typ)
+	info := byteSliceConversion(typ, cache)
+	if !info.needed {
 		return
 	}
 	if label, ok := labels[typ]; ok {
@@ -311,20 +337,19 @@ func (c *codegen) emitConvertFields(typ types.Type, labels map[types.Type]uint16
 	}
 	var start, end uint16
 	// Recursive Go types need a callable body instead of unbounded inlining.
-	if recursive {
-		if labels == nil {
-			labels = make(map[types.Type]uint16)
-		}
+	if info.recursive {
 		start, end = c.newLabel(), c.newLabel()
 		labels[typ] = start
 		emit.Jmp(c.prog.BinWriter, opcode.JMPL, end)
 		c.setLabel(start)
 	}
 	if strct, ok := getStruct(typ); ok {
+		skip := c.newLabel()
+		emit.Opcodes(c.prog.BinWriter, opcode.DUP, opcode.ISNULL)
+		emit.Jmp(c.prog.BinWriter, opcode.JMPIFL, skip)
 		for i := range strct.NumFields() {
 			fieldTyp := strct.Field(i).Type()
-			needed, _ := byteSliceConversion(fieldTyp, make(map[types.Type]bool))
-			if !needed {
+			if !byteSliceConversion(fieldTyp, cache).needed {
 				continue
 			}
 			isBuffer := toNeoType(fieldTyp) == stackitem.BufferT
@@ -334,7 +359,7 @@ func (c *codegen) emitConvertFields(typ types.Type, labels map[types.Type]uint16
 			}
 			emit.Int(c.prog.BinWriter, int64(i))
 			emit.Opcodes(c.prog.BinWriter, opcode.PICKITEM)
-			c.emitConvertField(fieldTyp, labels)
+			c.emitConvertField(fieldTyp, cache, labels)
 			if isBuffer {
 				emit.Opcodes(c.prog.BinWriter, opcode.SWAP)
 				c.emitStoreStructField(i)
@@ -342,6 +367,7 @@ func (c *codegen) emitConvertFields(typ types.Type, labels map[types.Type]uint16
 				emit.Opcodes(c.prog.BinWriter, opcode.DROP)
 			}
 		}
+		c.setLabel(skip)
 	} else {
 		var elem types.Type
 		switch t := typ.Underlying().(type) {
@@ -364,7 +390,7 @@ func (c *codegen) emitConvertFields(typ types.Type, labels map[types.Type]uint16
 			emit.Opcodes(c.prog.BinWriter, opcode.OVER, opcode.OVER)
 		}
 		emit.Opcodes(c.prog.BinWriter, opcode.OVER, opcode.OVER, opcode.PICKITEM)
-		c.emitConvertField(elem, labels)
+		c.emitConvertField(elem, cache, labels)
 		if isBuffer {
 			emit.Opcodes(c.prog.BinWriter, opcode.SETITEM)
 		} else {
@@ -375,28 +401,19 @@ func (c *codegen) emitConvertFields(typ types.Type, labels map[types.Type]uint16
 		emit.Opcodes(c.prog.BinWriter, opcode.DROP)
 		c.setLabel(skip)
 	}
-	if recursive {
+	if info.recursive {
 		emit.Opcodes(c.prog.BinWriter, opcode.RET)
 		c.setLabel(end)
 		emit.Jmp(c.prog.BinWriter, opcode.CALLL, start)
-		delete(labels, typ)
 	}
 }
 
-func (c *codegen) emitConvertField(typ types.Type, labels map[types.Type]uint16) {
+func (c *codegen) emitConvertField(typ types.Type, cache map[types.Type]conversionInfo, labels map[types.Type]uint16) {
 	if toNeoType(typ) == stackitem.BufferT {
 		c.emitConvert(stackitem.BufferT)
 		return
 	}
-	if _, ok := getStruct(typ); !ok {
-		c.emitConvertFields(typ, labels)
-		return
-	}
-	end := c.newLabel()
-	emit.Opcodes(c.prog.BinWriter, opcode.DUP, opcode.ISNULL)
-	emit.Jmp(c.prog.BinWriter, opcode.JMPIFL, end)
-	c.emitConvertFields(typ, labels)
-	c.setLabel(end)
+	c.emitConvertFields(typ, cache, labels)
 }
 
 // getVarIndex returns variable type and position in the corresponding slot,
@@ -1757,7 +1774,7 @@ func (c *codegen) Visit(node ast.Node) ast.Visitor {
 			typ := toNeoType(goTyp)
 			c.emitConvert(typ)
 			if typ == stackitem.StructT || typ == stackitem.ArrayT {
-				c.emitConvertFields(goTyp, nil)
+				c.emitConvertFields(goTyp, make(map[types.Type]conversionInfo), make(map[types.Type]uint16))
 			}
 		}
 		return nil
