@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/nspcc-dev/neo-go/pkg/config"
+	"github.com/nspcc-dev/neo-go/pkg/core/fee"
 	"github.com/nspcc-dev/neo-go/pkg/core/interop"
 	"github.com/nspcc-dev/neo-go/pkg/core/transaction"
 	"github.com/nspcc-dev/neo-go/pkg/crypto/keys"
@@ -17,23 +18,16 @@ import (
 	"github.com/nspcc-dev/neo-go/pkg/vm/stackitem"
 )
 
-// Prices since [config.HFHuyao] in 10^-11 GAS units.
-const (
-	CheckWitnessPricePerRule = 297286
-	CheckWitnessBasePrice    = 1035000
-)
-
 // CheckHashedWitness checks the given hash against the current list of script hashes
 // for verifying in the interop context.
 func CheckHashedWitness(ic *interop.Context, hash util.Uint160) (bool, error) {
-	ok, _, err := checkHashedWitness(ic, hash)
+	ok, _, err := CheckHashedWitnessWithRulesCount(ic, hash)
 	return ok, err
 }
 
-// checkHashedWitness is like [CheckHashedWitness], but also returns the number of
-// evaluated witness rules for GAS charging, including the first matching rule.
-// The count is zero if no rules were evaluated or an error occurred.
-func checkHashedWitness(ic *interop.Context, hash util.Uint160) (bool, int, error) {
+// CheckHashedWitnessWithRulesCount is like [CheckHashedWitness], but also returns
+// the number of evaluated witness rules, including the first matching rule.
+func CheckHashedWitnessWithRulesCount(ic *interop.Context, hash util.Uint160) (bool, int, error) {
 	callingSH := ic.VM.GetCallingScriptHash()
 	if !callingSH.Equals(util.Uint160{}) && hash.Equals(callingSH) {
 		return true, 0, nil
@@ -146,12 +140,12 @@ func CheckWitness(ic *interop.Context) error {
 		}
 		hash = key.GetScriptHash()
 	}
-	res, rulesCount, err := checkHashedWitness(ic, hash)
+	res, rulesCount, err := CheckHashedWitnessWithRulesCount(ic, hash)
 	if err != nil {
 		return fmt.Errorf("failed to check witness: %w", err)
 	}
 	if ic.IsHardforkEnabled(config.HFHuyao) {
-		if err := ic.VM.AddFemtoGas(ic.BaseExecFee() * CheckWitnessPricePerRule * int64(rulesCount)); err != nil {
+		if err := ic.VM.AddFemtoGas(ic.BaseExecFee() * fee.CheckWitnessPricePerRule * int64(rulesCount)); err != nil {
 			return err
 		}
 	}
