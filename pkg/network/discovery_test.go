@@ -97,7 +97,8 @@ func TestDefaultDiscoverer(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ts := &fakeTransp{}
 		ts.dialCh = make(chan string)
-		d := NewDefaultDiscovery(nil, time.Second/16, ts)
+		const dialTimeout = time.Second / 16
+		d := NewDefaultDiscovery(nil, dialTimeout, ts)
 
 		var set1 = []string{"1.1.1.1:10333", "2.2.2.2:10333"}
 		slices.Sort(set1)
@@ -120,14 +121,11 @@ func TestDefaultDiscoverer(t *testing.T) {
 		d.RequestRemote(len(set1))
 		dialled := make([]string, 0)
 		for range set1 {
-			select {
-			case a := <-ts.dialCh:
-				dialled = append(dialled, a)
-			case <-time.After(time.Second):
-				t.Fatalf("timeout expecting for transport dial")
-			}
+			dialled = append(dialled, <-ts.dialCh)
 		}
-		require.Eventually(t, func() bool { return len(d.UnconnectedPeers()) == 0 }, 2*time.Second, 50*time.Millisecond)
+		// Let the dialers register their connections.
+		synctest.Wait()
+		assert.Equal(t, 0, len(d.UnconnectedPeers()))
 		slices.Sort(dialled)
 		assert.Equal(t, 0, d.PoolCount())
 		assert.Equal(t, 0, len(d.BadPeers()))
@@ -190,24 +188,19 @@ func TestDefaultDiscoverer(t *testing.T) {
 
 		dialledBad := make([]string, 0)
 		d.RequestRemote(len(set1))
-		for i := range connRetries {
-			for j := range set1 {
-				select {
-				case a := <-ts.dialCh:
-					dialledBad = append(dialledBad, a)
-				case <-time.After(time.Second):
-					t.Fatalf("timeout expecting for transport dial; i: %d, j: %d", i, j)
-				}
-			}
+		for range connRetries * len(set1) {
+			dialledBad = append(dialledBad, <-ts.dialCh)
 		}
-		require.Eventually(t, func() bool { return d.PoolCount() == 0 }, 2*time.Second, 50*time.Millisecond)
+		// Let the dialers register the last failures.
+		synctest.Wait()
+		assert.Equal(t, 0, d.PoolCount())
 		slices.Sort(dialledBad)
 		for i := range set1 {
 			for j := range connRetries {
 				assert.Equal(t, set1[i], dialledBad[i*connRetries+j])
 			}
 		}
-		require.Eventually(t, func() bool { return len(d.BadPeers()) == len(set1) }, 2*time.Second, 50*time.Millisecond)
+		assert.Equal(t, len(set1), len(d.BadPeers()))
 		assert.Equal(t, 0, len(d.GoodPeers()))
 		assert.Equal(t, 0, len(d.UnconnectedPeers()))
 
@@ -218,8 +211,9 @@ func TestDefaultDiscoverer(t *testing.T) {
 		assert.Equal(t, 0, len(d.GoodPeers()))
 		require.Equal(t, 0, d.PoolCount())
 
-		// Let dialers finish their post-failure sleeps, all bubble goroutines must exit.
-		time.Sleep(time.Second)
+		// The dialers still sleep for dialTimeout after their last failure,
+		// all bubble goroutines must exit before the test ends.
+		time.Sleep(dialTimeout)
 		synctest.Wait()
 	})
 }
@@ -232,36 +226,25 @@ func TestSeedDiscovery(t *testing.T) {
 		ts.retFalse.Store(1) // Fail all dial requests.
 		slices.Sort(seeds)
 
-		d := NewDefaultDiscovery(seeds, time.Second/10, ts)
+		const dialTimeout = time.Second / 10
+		d := NewDefaultDiscovery(seeds, dialTimeout, ts)
 
 		d.RequestRemote(len(seeds))
-		for range connRetries * 2 {
-			for range seeds {
-				select {
-				case <-ts.dialCh:
-				case <-time.After(time.Second):
-					t.Fatalf("timeout expecting for transport dial")
-				}
-			}
+		for range connRetries * 2 * len(seeds) {
+			<-ts.dialCh
 		}
 
-		// Let the dialers succeed and finish, all bubble goroutines must exit.
+		// Let the dialers succeed, so that they exit and the bubble can end.
+		// Every failed dialer retries after dialTimeout and a random delay
+		// below tryMaxWait. Retries may merge into fewer dialers, so the number
+		// of the ones waiting for dialCh is taken from the discoverer.
 		ts.retFalse.Store(0)
-		done := make(chan struct{})
-		drained := make(chan struct{})
-		go func() {
-			defer close(drained)
-			for {
-				select {
-				case <-ts.dialCh:
-				case <-done:
-					return
-				}
-			}
-		}()
-		time.Sleep(time.Second) // Dial delays and post-failure sleeps of the dialers.
+		time.Sleep(dialTimeout + tryMaxWait)
 		synctest.Wait()
-		close(done)
-		<-drained
+		for range int(d.outstanding.Load()) {
+			<-ts.dialCh
+		}
+		synctest.Wait()
+		require.Equal(t, int32(0), d.outstanding.Load())
 	})
 }
