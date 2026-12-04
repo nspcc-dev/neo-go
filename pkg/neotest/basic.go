@@ -125,6 +125,7 @@ func (e *Executor) SignTx(t testing.TB, tx *transaction.Transaction, sysFee int6
 			Scopes:  transaction.Global,
 		})
 	}
+	require.NotEmpty(t, tx.Signers, "transaction has no signers")
 	AddNetworkFee(t, e.Chain, tx, signers...)
 	e.AddSystemFee(tx, sysFee)
 
