@@ -20,6 +20,9 @@ const (
 	// ContractCall is a gas price of a single contract call since Huyao
 	// hardfork in 10^-11 GAS units.
 	ContractCall = 2205000
+	// CheckWitnessPricePerRule is the price per evaluated witness rule since
+	// Huyao hardfork in 10^-11 GAS units.
+	CheckWitnessPricePerRule = 297286
 )
 
 // Calculate returns network fee for a transaction in Datoshi units.
