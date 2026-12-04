@@ -70,7 +70,7 @@ var systemInterops = []interop.Function{
 		{Hardfork: config.HFHuyao, Price: 3067}}},
 	{Name: interopnames.SystemRuntimeCheckWitness, Func: runtime.CheckWitness, RequiredFlags: callflag.NoneFlag, Prices: []interop.HFPrice{
 		{Hardfork: config.HFDefault, Price: 1 << 10 * vm.OpcodePriceMultiplier},
-		{Hardfork: config.HFHuyao, Price: runtime.CheckWitnessBasePrice}}},
+		{Hardfork: config.HFHuyao, Price: fee.CheckWitnessBasePrice}}},
 	{Name: interopnames.SystemRuntimeCurrentSigners, Func: runtime.CurrentSigners, RequiredFlags: callflag.NoneFlag, Prices: []interop.HFPrice{
 		{Hardfork: config.HFDefault, Price: 1 << 4 * vm.OpcodePriceMultiplier},
 		{Hardfork: config.HFHuyao, Price: runtime.CurrentSignersBasePrice}}},
