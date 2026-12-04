@@ -330,16 +330,226 @@ func TestTypeConversionString(t *testing.T) {
 	eval(t, src, []byte("lamao"))
 }
 
-func TestParenthesizedTypeConversionNotSupported(t *testing.T) {
-	src := `package foo
-	func Main() int {
-		m := map[string]int{}
-		key := (string)([]byte{42})
-		return m[key]
-	}`
-	_, _, err := compiler.CompileWithOptions("foo.go", strings.NewReader(src), nil)
-	require.Error(t, err)
-	require.Contains(t, err.Error(), "not supported")
+func TestParenthesizedTypeConversion(t *testing.T) {
+	runTestCases(t, []testCase{
+		{
+			"bytes to string",
+			`package foo
+			func Main() int {
+				m := map[string]int{"*": 42}
+				key := (string)([]byte{42})
+				return m[key]
+			}`,
+			big.NewInt(42),
+		},
+		{
+			"bytes to named string",
+			`package foo
+			type mystr string
+			func Main() mystr {
+				b := []byte{'l', 'o'}
+				s := (mystr)(b)
+				b[0] = 'u'
+				return s
+			}`,
+			[]byte("lo"),
+		},
+		{
+			"string to bytes",
+			`package foo
+			func Main() []byte {
+				b := ([]byte)("ab")
+				b[0] = 'x'
+				return b
+			}`,
+			[]byte("xb"),
+		},
+		{
+			"slice to array",
+			`package foo
+			func Main() int {
+				s := []int{1, 2, 3}
+				a := ([2]int)(s)
+				return a[1]
+			}`,
+			big.NewInt(2),
+		},
+		{
+			"bytes to interop type",
+			`package foo
+			import "github.com/nspcc-dev/neo-go/pkg/interop"
+			func Main() bool {
+				buf := []byte("aaaaaaaaaaaaaaaaaaaa")
+				return (interop.Hash160)(buf).Equals(interop.Hash160("aaaaaaaaaaaaaaaaaaaa"))
+			}`,
+			true,
+		},
+		{
+			"nested parentheses",
+			`package foo
+			func Main() int {
+				m := map[string]int{"*": 42}
+				return m[((string))([]byte{42})]
+			}`,
+			big.NewInt(42),
+		},
+		{
+			"integer",
+			`package foo
+			func Main() int {
+				var a int32 = 41
+				return (int)(a) + 1
+			}`,
+			big.NewInt(42),
+		},
+		{
+			"interface",
+			`package foo
+			func Main() int {
+				return (any)(42).(int)
+			}`,
+			big.NewInt(42),
+		},
+		{
+			"pointer",
+			`package foo
+			type S struct{ A int }
+			func Main() int {
+				p := &S{A: 42}
+				return (*S)(p).A
+			}`,
+			big.NewInt(42),
+		},
+		{
+			"map",
+			`package foo
+			type M map[string]int
+			func Main() int {
+				m := M{"a": 42}
+				return (map[string]int)(m)["a"]
+			}`,
+			big.NewInt(42),
+		},
+		{
+			"func, invoked in place",
+			`package foo
+			func Main() int {
+				x := func() int { return 42 }
+				return (func() int)(x)()
+			}`,
+			big.NewInt(42),
+		},
+		{
+			"named func, invoked in place",
+			`package foo
+			type F func(int) int
+			func Main() int {
+				x := func(a int) int { return a + 1 }
+				return (F)(x)(41)
+			}`,
+			big.NewInt(42),
+		},
+		{
+			"func without result, invoked in place",
+			`package foo
+			var a int
+			func Main() int {
+				x := func() { a = 42 }
+				(func())(x)()
+				return a
+			}`,
+			big.NewInt(42),
+		},
+		{
+			"map without parentheses",
+			`package foo
+			type M map[string]int
+			func Main() int {
+				m := M{"a": 42}
+				return map[string]int(m)["a"]
+			}`,
+			big.NewInt(42),
+		},
+		{
+			"struct",
+			`package foo
+			type S struct{ A int }
+			func Main() int {
+				s := S{A: 41}
+				c := (struct{ A int })(s)
+				c.A++
+				return s.A*100 + c.A
+			}`,
+			big.NewInt(4142),
+		},
+		{
+			"struct without parentheses",
+			`package foo
+			type S struct{ A int }
+			func Main() int {
+				s := S{A: 41}
+				c := struct{ A int }(s)
+				c.A++
+				return s.A*100 + c.A
+			}`,
+			big.NewInt(4142),
+		},
+	})
+	t.Run("zero-argument call of func variable from another file", func(t *testing.T) {
+		src := `package foo
+			import "github.com/nspcc-dev/neo-go/pkg/compiler/testdata/convert"
+			func Main() int {
+				return convert.Call()
+			}`
+		_, _, err := compiler.CompileWithOptions("foo.go", strings.NewReader(src), nil)
+		require.NoError(t, err)
+	})
+	t.Run("unsupported", func(t *testing.T) {
+		for name, src := range map[string]string{
+			"slice to array pointer": `package foo
+				func Main() int {
+					s := []int{1, 2, 3}
+					return len((*[2]int)(s))
+				}`,
+			"bytes to named array pointer": `package foo
+				type A [2]byte
+				func Main() int {
+					s := []byte{1, 2, 3}
+					return len((*A)(s))
+				}`,
+			"slice to named array pointer type": `package foo
+				type P *[2]int
+				func Main() int {
+					s := []int{1, 2, 3}
+					return len(P(s))
+				}`,
+			"slice to imported array pointer type": `package foo
+				import "github.com/nspcc-dev/neo-go/pkg/compiler/testdata/convert"
+				func Main() int {
+					s := []int{1, 2, 3}
+					return len((convert.P)(s))
+				}`,
+			"named chan": `package foo
+				type C chan int
+				func Main() int {
+					var c C
+					_ = (C)(c)
+					return 0
+				}`,
+			"chan": `package foo
+				type C chan int
+				func Main() int {
+					var c C
+					_ = (chan int)(c)
+					return 0
+				}`,
+		} {
+			t.Run(name, func(t *testing.T) {
+				_, _, err := compiler.CompileWithOptions("foo.go", strings.NewReader(src), nil)
+				require.ErrorContains(t, err, "not supported")
+			})
+		}
+	})
 }
 
 func TestInterfaceTypeConversion(t *testing.T) {

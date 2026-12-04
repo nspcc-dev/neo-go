@@ -56,6 +56,20 @@ func isMap(typ types.Type) bool {
 	return ok
 }
 
+// isSliceToArrayPointer reports whether converting from to to is a
+// slice-to-array-pointer conversion, e.g. (*[2]int)(s).
+func isSliceToArrayPointer(from, to types.Type) bool {
+	if _, ok := from.Underlying().(*types.Slice); !ok {
+		return false
+	}
+	ptr, ok := to.Underlying().(*types.Pointer)
+	if !ok {
+		return false
+	}
+	_, ok = ptr.Elem().Underlying().(*types.Array)
+	return ok
+}
+
 func isByte(typ types.Type) bool {
 	return isBasicTypeOfKind(typ, types.Uint8, types.Int8)
 }
