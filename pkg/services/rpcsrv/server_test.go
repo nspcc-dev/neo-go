@@ -3,9 +3,15 @@ package rpcsrv
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	gio "io"
 	"math"
@@ -13,6 +19,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strconv"
@@ -4671,4 +4679,56 @@ func TestFakeBlockFromParam(t *testing.T) {
 			require.Equal(t, h.PrevStateRoot, b.PrevStateRoot)
 		})
 	}
+}
+
+func TestServerAddressesTLS(t *testing.T) {
+	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(time.Hour),
+		IPAddresses:  []net.IP{net.IPv4(127, 0, 0, 1)},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &priv.PublicKey, priv)
+	require.NoError(t, err)
+	keyDER, err := x509.MarshalECPrivateKey(priv)
+	require.NoError(t, err)
+	var (
+		dir      = t.TempDir()
+		certFile = filepath.Join(dir, "cert.pem")
+		keyFile  = filepath.Join(dir, "key.pem")
+	)
+	require.NoError(t, os.WriteFile(certFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o600))
+	require.NoError(t, os.WriteFile(keyFile, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}), 0o600))
+
+	_, srv, _ := initClearServerWithCustomConfig(t, func(c *config.Config) {
+		c.ApplicationConfiguration.RPC.TLSConfig = config.TLS{
+			BasicService: config.BasicService{
+				Enabled:   true,
+				Addresses: []string{"127.0.0.1:0"},
+			},
+			CertFile: certFile,
+			KeyFile:  keyFile,
+		}
+	})
+
+	addrs := srv.Addresses()
+	require.Len(t, addrs, 2)
+	for _, a := range addrs {
+		require.NotEqual(t, "127.0.0.1:0", a)
+	}
+
+	cert, err := x509.ParseCertificate(der)
+	require.NoError(t, err)
+	pool := x509.NewCertPool()
+	pool.AddCert(cert)
+	cl := http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}}}
+	resp, err := cl.Post("https://"+addrs[1], "application/json", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"getversion","params":[]}`))
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	body, err := gio.ReadAll(resp.Body)
+	require.NoError(t, err)
+	require.Contains(t, string(body), `"result"`)
 }
