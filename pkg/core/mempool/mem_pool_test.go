@@ -545,6 +545,55 @@ func TestConflictsExistingSharesSigner(t *testing.T) {
 	}
 }
 
+func TestMemPoolFeeConflictLessPrioritized(t *testing.T) {
+	sender0 := util.Uint160{1, 2, 3}
+	fs := &FeerStub{balance: 5}
+	newTx := func(netFee int64) *transaction.Transaction {
+		tx := transaction.New([]byte{byte(opcode.PUSH1)}, 0)
+		tx.NetworkFee = netFee
+		tx.Signers = []transaction.Signer{{Account: sender0}}
+		return tx
+	}
+	check := func(t *testing.T, mp *Pool, expected ...*transaction.Transaction) {
+		require.Equal(t, expected, mp.GetVerifiedTransactions())
+		var sum int64
+		for _, tx := range expected {
+			sum += tx.NetworkFee
+		}
+		require.Equal(t, *uint256.NewInt(uint64(sum)), mp.fees[payer{primary: sender0}].feeSum)
+	}
+
+	t.Run("evict", func(t *testing.T) {
+		mp := New(10, false, nil)
+		tx1, tx2, tx3 := newTx(1), newTx(3), newTx(2)
+		require.NoError(t, mp.Add(tx1, fs))
+		require.NoError(t, mp.Add(tx2, fs))
+		// tx3 is more prioritized than tx1 and fits the balance without it.
+		require.True(t, mp.Verify(tx3, fs))
+		require.NoError(t, mp.Add(tx3, fs))
+		check(t, mp, tx2, tx3)
+	})
+	t.Run("keep affordable", func(t *testing.T) {
+		mp := New(10, false, nil)
+		tx1, tx2, tx3 := newTx(1), newTx(3), newTx(4)
+		require.NoError(t, mp.Add(tx1, fs))
+		require.NoError(t, mp.Add(tx2, fs))
+		// tx2 doesn't fit after tx3, but tx1 still does.
+		require.NoError(t, mp.Add(tx3, fs))
+		check(t, mp, tx3, tx1)
+	})
+	t.Run("not prioritized enough", func(t *testing.T) {
+		mp := New(10, false, nil)
+		tx1, tx2, tx3 := newTx(2), newTx(3), newTx(2)
+		require.NoError(t, mp.Add(tx1, fs))
+		require.NoError(t, mp.Add(tx2, fs))
+		// tx3 has the same priority as tx1, so it can't replace it.
+		require.False(t, mp.Verify(tx3, fs))
+		require.ErrorIs(t, mp.Add(tx3, fs), ErrConflict)
+		check(t, mp, tx2, tx1)
+	})
+}
+
 func TestMempoolItemsOrder(t *testing.T) {
 	sender0 := util.Uint160{1, 2, 3}
 	balance := big.NewInt(10000000)

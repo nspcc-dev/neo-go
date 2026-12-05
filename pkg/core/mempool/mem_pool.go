@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math/bits"
+	"slices"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -22,7 +23,7 @@ var (
 	ErrInsufficientFunds = errors.New("insufficient funds")
 	// ErrConflict is returned when the transaction being added is incompatible
 	// with the contents of the memory pool (Sender doesn't have enough GAS
-	// to pay for all transactions in the pool).
+	// to pay for it and all more prioritized transactions in the pool).
 	ErrConflict = errors.New("conflicts: insufficient funds for all pooled tx")
 	// ErrDup is returned when the transaction being added is already present
 	// in the memory pool.
@@ -636,10 +637,56 @@ func (mp *Pool) checkTxConflicts(tx *transaction.Transaction, feer Feer, cachePa
 		}
 	}
 	_, err := checkBalance(tx, expectedPayerFee)
+	if errors.Is(err, ErrConflict) {
+		// Step 4: payer's transactions less prioritized than tx may be evicted to fit it.
+		var evicted []*transaction.Transaction
+		evicted, err = mp.lessPrioritizedToEvict(tx, p, expectedPayerFee.balance, conflictsToBeRemoved)
+		conflictsToBeRemoved = append(conflictsToBeRemoved, evicted...)
+	}
 	if cachePayerFee && !ok && err == nil { // ok is for cache check at the beginning.
 		mp.fees[p] = actualPayerFee
 	}
 	return conflictsToBeRemoved, err
+}
+
+// lessPrioritizedToEvict returns the payer's pooled transactions that are less
+// prioritized than tx and can't be paid for once tx is added. Transactions are
+// accounted from the most prioritized one, the same way RemoveStale does it,
+// excluding the ones that are already to be removed. It returns ErrConflict if
+// tx can't be paid for even without less prioritized transactions.
+func (mp *Pool) lessPrioritizedToEvict(tx *transaction.Transaction, p payer, balance uint256.Int, toBeRemoved []*transaction.Transaction) ([]*transaction.Transaction, error) {
+	var (
+		txItem  = item{txn: tx}
+		fee     = utilityBalanceAndFees{balance: balance}
+		added   bool
+		evicted []*transaction.Transaction
+	)
+	for _, itm := range mp.verifiedTxes {
+		if getPayer(itm.txn) != p || slices.Contains(toBeRemoved, itm.txn) {
+			continue
+		}
+		if !added && txItem.Compare(itm) > 0 {
+			sum, err := checkBalance(tx, fee)
+			if err != nil {
+				return nil, err
+			}
+			fee.feeSum, added = sum, true
+		}
+		if !added {
+			fee.feeSum.AddUint64(&fee.feeSum, uint64(itm.txn.SystemFee+itm.txn.NetworkFee))
+			continue
+		}
+		sum, err := checkBalance(itm.txn, fee)
+		if err != nil {
+			evicted = append(evicted, itm.txn)
+			continue
+		}
+		fee.feeSum = sum
+	}
+	if !added {
+		return nil, ErrConflict
+	}
+	return evicted, nil
 }
 
 // Verify checks if the Sender of the tx is able to pay for it (and all the other
