@@ -374,17 +374,31 @@ func NewDescriptor(name string, ret smartcontract.ParamType, ps ...manifest.Para
 
 // NewMethodAndPrice builds method with the provided descriptor and ActiveFrom/ActiveTill hardfork
 // values consequently specified via activations. [config.HFDefault] specified as ActiveFrom is treated
-// as active starting from the genesis block.
+// as active starting from the genesis block. cpuFee is specified in Datoshi (10^-8 GAS).
 func NewMethodAndPrice(f interop.Method, cpuFee int64, flags callflag.CallFlag, activations ...config.Hardfork) *interop.MethodAndPrice {
-	return newMethodAndPriceInternal(f, nil, cpuFee, flags, activations...)
+	return newMethodAndPriceInternal(f, nil, cpuFee*vm.OpcodePriceMultiplier, flags, activations...)
 }
 
 // NewMethodAndPriceDeferrable works similar to NewMethodAndPrice except that it expects a deferrable
 // method handler that processes the result via callback instead of direct return.
+// cpuFee is specified in Datoshi (10^-8 GAS).
 func NewMethodAndPriceDeferrable(f interop.DeferrableMethod, cpuFee int64, flags callflag.CallFlag, activations ...config.Hardfork) *interop.MethodAndPrice {
+	return newMethodAndPriceInternal(nil, f, cpuFee*vm.OpcodePriceMultiplier, flags, activations...)
+}
+
+// NewMethodAndPriceScaled is like [NewMethodAndPrice], but cpuFee is specified
+// in 10^-11 GAS units.
+func NewMethodAndPriceScaled(f interop.Method, cpuFee int64, flags callflag.CallFlag, activations ...config.Hardfork) *interop.MethodAndPrice {
+	return newMethodAndPriceInternal(f, nil, cpuFee, flags, activations...)
+}
+
+// NewMethodAndPriceScaledDeferrable is like [NewMethodAndPriceDeferrable], but
+// cpuFee is specified in 10^-11 GAS units.
+func NewMethodAndPriceScaledDeferrable(f interop.DeferrableMethod, cpuFee int64, flags callflag.CallFlag, activations ...config.Hardfork) *interop.MethodAndPrice {
 	return newMethodAndPriceInternal(nil, f, cpuFee, flags, activations...)
 }
 
+// newMethodAndPriceInternal builds a method with cpuFee in 10^-11 GAS units.
 func newMethodAndPriceInternal(f interop.Method, fDeferrable interop.DeferrableMethod, cpuFee int64, flags callflag.CallFlag, activations ...config.Hardfork) *interop.MethodAndPrice {
 	md := &interop.MethodAndPrice{
 		HFSpecificMethodAndPrice: interop.HFSpecificMethodAndPrice{

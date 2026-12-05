@@ -13,6 +13,7 @@ import (
 
 	"github.com/nspcc-dev/neo-go/pkg/config"
 	"github.com/nspcc-dev/neo-go/pkg/core/dao"
+	"github.com/nspcc-dev/neo-go/pkg/core/fee"
 	"github.com/nspcc-dev/neo-go/pkg/core/interop"
 	"github.com/nspcc-dev/neo-go/pkg/core/interop/contract"
 	istorage "github.com/nspcc-dev/neo-go/pkg/core/interop/storage"
@@ -56,6 +57,13 @@ const (
 	contractDeployNotificationName  = "Deploy"
 	contractUpdateNotificationName  = "Update"
 	contractDestroyNotificationName = "Destroy"
+
+	// Base price for getContract since [config.HFIara] in 10^-11 GAS units.
+	getContractBaseFeeSinceIara = 2868551
+	// Base price for isContract since [config.HFIara] in 10^-11 GAS units.
+	isContractBaseFeeSinceIara = 4644
+	// Base price for hasMethod since [config.HFIara] in 10^-11 GAS units.
+	hasMethodBaseFeeSinceIara = 610000
 )
 
 var (
@@ -95,7 +103,9 @@ func NewManagement() *Management {
 
 	desc := NewDescriptor("getContract", smartcontract.ArrayType,
 		manifest.NewParameter("hash", smartcontract.Hash160Type))
-	md := NewMethodAndPrice(m.getContract, 1<<15, callflag.ReadStates)
+	md := NewMethodAndPrice(m.getContract, 1<<15, callflag.ReadStates, config.HFDefault, config.HFIara)
+	m.AddMethod(md, desc)
+	md = NewMethodAndPriceScaled(m.getContract, getContractBaseFeeSinceIara, callflag.ReadStates, config.HFIara)
 	m.AddMethod(md, desc)
 
 	desc = NewDescriptor("deploy", smartcontract.ArrayType,
@@ -129,32 +139,44 @@ func NewManagement() *Management {
 	m.AddMethod(md, desc)
 
 	desc = NewDescriptor("destroy", smartcontract.VoidType)
-	md = NewMethodAndPriceDeferrable(m.destroyDeferrableV1, 1<<15, callflag.States|callflag.AllowNotify, config.HFGorgon)
+	md = NewMethodAndPriceDeferrable(m.destroyDeferrableV1, 1<<15, callflag.States|callflag.AllowNotify, config.HFGorgon, config.HFIara)
+	m.AddMethod(md, desc)
+	md = NewMethodAndPriceScaledDeferrable(m.destroyDeferrableV1, fee.StorageAccessPrice, callflag.States|callflag.AllowNotify, config.HFIara)
 	m.AddMethod(md, desc)
 
 	desc = NewDescriptor("getMinimumDeploymentFee", smartcontract.IntegerType)
-	md = NewMethodAndPrice(m.getMinimumDeploymentFee, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(m.getMinimumDeploymentFee, 1<<15, callflag.ReadStates, config.HFDefault, config.HFIara)
+	m.AddMethod(md, desc)
+	md = NewMethodAndPriceScaled(m.getMinimumDeploymentFee, fee.StorageAccessPrice, callflag.ReadStates, config.HFIara)
 	m.AddMethod(md, desc)
 
 	desc = NewDescriptor("setMinimumDeploymentFee", smartcontract.VoidType,
 		manifest.NewParameter("value", smartcontract.IntegerType))
-	md = NewMethodAndPrice(m.setMinimumDeploymentFee, 1<<15, callflag.States)
+	md = NewMethodAndPrice(m.setMinimumDeploymentFee, 1<<15, callflag.States, config.HFDefault, config.HFIara)
+	m.AddMethod(md, desc)
+	md = NewMethodAndPriceScaled(m.setMinimumDeploymentFee, fee.StorageAccessPrice, callflag.States, config.HFIara)
 	m.AddMethod(md, desc)
 
 	desc = NewDescriptor("hasMethod", smartcontract.BoolType,
 		manifest.NewParameter("hash", smartcontract.Hash160Type),
 		manifest.NewParameter("method", smartcontract.StringType),
 		manifest.NewParameter("pcount", smartcontract.IntegerType))
-	md = NewMethodAndPrice(m.hasMethod, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(m.hasMethod, 1<<15, callflag.ReadStates, config.HFDefault, config.HFIara)
+	m.AddMethod(md, desc)
+	md = NewMethodAndPriceScaled(m.hasMethod, hasMethodBaseFeeSinceIara, callflag.ReadStates, config.HFIara)
 	m.AddMethod(md, desc)
 
 	desc = NewDescriptor("getContractById", smartcontract.ArrayType,
 		manifest.NewParameter("id", smartcontract.IntegerType))
-	md = NewMethodAndPrice(m.getContractByID, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(m.getContractByID, 1<<15, callflag.ReadStates, config.HFDefault, config.HFIara)
+	m.AddMethod(md, desc)
+	md = NewMethodAndPriceScaled(m.getContractByID, getContractBaseFeeSinceIara+fee.StorageAccessPrice, callflag.ReadStates, config.HFIara)
 	m.AddMethod(md, desc)
 
 	desc = NewDescriptor("getContractHashes", smartcontract.InteropInterfaceType)
-	md = NewMethodAndPrice(m.getContractHashes, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(m.getContractHashes, 1<<15, callflag.ReadStates, config.HFDefault, config.HFIara)
+	m.AddMethod(md, desc)
+	md = NewMethodAndPriceScaled(m.getContractHashes, fee.StorageAccessPrice, callflag.ReadStates, config.HFIara)
 	m.AddMethod(md, desc)
 
 	hashParam := manifest.NewParameter("Hash", smartcontract.Hash160Type)
@@ -172,7 +194,9 @@ func NewManagement() *Management {
 
 	desc = NewDescriptor("isContract", smartcontract.BoolType,
 		manifest.NewParameter("hash", smartcontract.Hash160Type))
-	md = NewMethodAndPrice(m.isContract, 1<<14, callflag.ReadStates, config.HFEchidna)
+	md = NewMethodAndPrice(m.isContract, 1<<14, callflag.ReadStates, config.HFEchidna, config.HFIara)
+	m.AddMethod(md, desc)
+	md = NewMethodAndPriceScaled(m.isContract, isContractBaseFeeSinceIara, callflag.ReadStates, config.HFIara)
 	m.AddMethod(md, desc)
 
 	return m
@@ -195,6 +219,9 @@ func toHash160(si stackitem.Item) util.Uint160 {
 func (m *Management) getContract(ic *interop.Context, args []stackitem.Item) stackitem.Item {
 	hash := toHash160(args[0])
 	ctr, err := GetContract(ic.DAO, m.ID, hash)
+	if feeErr := ic.ChargeContractLookup(ctr, err, config.HFIara); feeErr != nil {
+		panic(feeErr)
+	}
 	if err != nil {
 		if errors.Is(err, storage.ErrKeyNotFound) {
 			return stackitem.Null{}
@@ -622,6 +649,9 @@ func (m *Management) hasMethod(ic *interop.Context, args []stackitem.Item) stack
 	}
 	pcount := int(toInt64((args[2])))
 	cs, err := GetContract(ic.DAO, m.ID, cHash)
+	if feeErr := ic.ChargeContractLookup(cs, err, config.HFIara); feeErr != nil {
+		panic(feeErr)
+	}
 	if err != nil {
 		return stackitem.NewBool(false)
 	}
@@ -630,7 +660,10 @@ func (m *Management) hasMethod(ic *interop.Context, args []stackitem.Item) stack
 
 func (m *Management) isContract(ic *interop.Context, args []stackitem.Item) stackitem.Item {
 	h := toHash160(args[0])
-	_, err := GetContract(ic.DAO, m.ID, h)
+	ctr, err := GetContract(ic.DAO, m.ID, h)
+	if feeErr := ic.ChargeContractLookup(ctr, err, config.HFIara); feeErr != nil {
+		panic(feeErr)
+	}
 	return stackitem.NewBool(err == nil)
 }
 

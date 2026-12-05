@@ -126,13 +126,13 @@ var systemInterops = []interop.Function{
 		{Hardfork: config.HFDefault, Price: 1 << 15 * vm.OpcodePriceMultiplier}}},
 	{Name: interopnames.SystemStorageFind, Func: storage.Find, RequiredFlags: callflag.ReadStates, Prices: []interop.HFPrice{
 		{Hardfork: config.HFDefault, Price: 1 << 15 * vm.OpcodePriceMultiplier},
-		{Hardfork: config.HFHuyao, Price: fee.ReadFromDiskPrice}}},
+		{Hardfork: config.HFHuyao, Price: fee.StorageAccessPrice}}},
 	{Name: interopnames.SystemStorageFindWithStart, Func: storage.FindWithStart, RequiredFlags: callflag.ReadStates, ActiveFrom: config.HFHuyao, Prices: []interop.HFPrice{
 		{Hardfork: config.HFDefault, Price: 0},
-		{Hardfork: config.HFHuyao, Price: fee.ReadFromDiskPrice}}},
+		{Hardfork: config.HFHuyao, Price: fee.StorageAccessPrice}}},
 	{Name: interopnames.SystemStorageGet, Func: storage.Get, RequiredFlags: callflag.ReadStates, Prices: []interop.HFPrice{
 		{Hardfork: config.HFDefault, Price: 1 << 15 * vm.OpcodePriceMultiplier},
-		{Hardfork: config.HFHuyao, Price: fee.ReadFromDiskPrice}}},
+		{Hardfork: config.HFHuyao, Price: fee.StorageAccessPrice}}},
 	{Name: interopnames.SystemStorageGetContext, Func: storage.GetContext, RequiredFlags: callflag.ReadStates, Prices: []interop.HFPrice{
 		{Hardfork: config.HFDefault, Price: 1 << 4 * vm.OpcodePriceMultiplier},
 		{Hardfork: config.HFHuyao, Price: 12200}}},
@@ -146,13 +146,13 @@ var systemInterops = []interop.Function{
 		{Hardfork: config.HFHuyao, Price: 11233}}},
 	{Name: interopnames.SystemStorageLocalGet, Func: storage.LocalGet, RequiredFlags: callflag.ReadStates, ActiveFrom: config.HFFaun, Prices: []interop.HFPrice{
 		{Hardfork: config.HFDefault, Price: 1 << 15 * vm.OpcodePriceMultiplier},
-		{Hardfork: config.HFHuyao, Price: fee.ReadFromDiskPrice}}},
+		{Hardfork: config.HFHuyao, Price: fee.StorageAccessPrice}}},
 	{Name: interopnames.SystemStorageLocalFind, Func: storage.LocalFind, RequiredFlags: callflag.ReadStates, ActiveFrom: config.HFFaun, Prices: []interop.HFPrice{
 		{Hardfork: config.HFDefault, Price: 1 << 15 * vm.OpcodePriceMultiplier},
-		{Hardfork: config.HFHuyao, Price: fee.ReadFromDiskPrice}}},
+		{Hardfork: config.HFHuyao, Price: fee.StorageAccessPrice}}},
 	{Name: interopnames.SystemStorageLocalFindWithStart, Func: storage.LocalFindWithStart, RequiredFlags: callflag.ReadStates, ActiveFrom: config.HFHuyao, Prices: []interop.HFPrice{
 		{Hardfork: config.HFDefault, Price: 0},
-		{Hardfork: config.HFHuyao, Price: fee.ReadFromDiskPrice}}},
+		{Hardfork: config.HFHuyao, Price: fee.StorageAccessPrice}}},
 	{Name: interopnames.SystemStorageLocalPut, Func: storage.LocalPut, RequiredFlags: callflag.WriteStates, ActiveFrom: config.HFFaun, Prices: []interop.HFPrice{
 		{Hardfork: config.HFDefault, Price: 1 << 15 * vm.OpcodePriceMultiplier}}},
 	{Name: interopnames.SystemStorageLocalDelete, Func: storage.LocalDelete, RequiredFlags: callflag.WriteStates, ActiveFrom: config.HFFaun, Prices: []interop.HFPrice{

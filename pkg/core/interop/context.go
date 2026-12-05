@@ -220,10 +220,11 @@ type HFSpecificMethodAndPrice struct {
 	// after the spawned child's context is unloaded from VM.
 	DeferrableFunc DeferrableMethod
 	MD             *manifest.Method
-	CPUFee         int64
-	StorageFee     int64
-	SyscallOffset  int
-	RequiredFlags  callflag.CallFlag
+	// CPUFee is the execution fee coefficient in 10^-11 GAS units.
+	CPUFee        int64
+	StorageFee    int64
+	SyscallOffset int
+	RequiredFlags callflag.CallFlag
 }
 
 // Event is a generic hardfork-independent native contract event descriptor.
@@ -502,6 +503,16 @@ func Sort(fs []Function) {
 // GetContract returns a contract by its hash in the current interop context.
 func (ic *Context) GetContract(hash util.Uint160) (*state.Contract, error) {
 	return ic.getContract(ic.DAO, hash)
+}
+
+// ChargeContractLookup charges for a missing or non-native contract lookup
+// starting from activeFrom.
+func (ic *Context) ChargeContractLookup(cs *state.Contract, lookupErr error, activeFrom config.Hardfork) error {
+	if ic.IsHardforkEnabled(activeFrom) &&
+		(errors.Is(lookupErr, storage.ErrKeyNotFound) || (lookupErr == nil && cs.ID >= 0)) {
+		return ic.VM.AddFemtoGas(ic.BaseExecFee() * fee.StorageAccessPrice)
+	}
+	return nil
 }
 
 // GetFunction returns metadata for interop with the specified id.
