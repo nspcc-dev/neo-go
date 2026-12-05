@@ -1115,6 +1115,9 @@ func getManifestFromFile(name string) (*manifest.Manifest, error) {
 }
 
 func handleRun(c *cli.Context) error {
+	if !checkVMIsReady(c.App) {
+		return nil
+	}
 	v := getVMFromContext(c.App)
 	cs := getContractStateFromContext(c.App)
 	args := c.Args().Slice()
