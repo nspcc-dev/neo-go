@@ -21,6 +21,13 @@ type MemCachedStore struct {
 	plock sync.Mutex
 	// Persistent Store.
 	ps Store
+	// View holds an opened read-only transaction to the persistent Store in
+	// case if created by the caller. It's the caller's responsibility to close
+	// the View once the current instance of MemCachedStore is released.
+	View IView
+	// closeView denotes whether the attached View should be closed on
+	// finalisation of this instance of MemCachedStore.
+	//closeView bool
 }
 
 type (
@@ -53,14 +60,47 @@ func NewMemCachedStore(lower Store) *MemCachedStore {
 	}
 }
 
+// Finalize releases RO DB view occupied by the current private instance of
+// MemCachedStore.
+func (s *MemCachedStore) Finalize() error {
+	if s.View != nil {
+		err := s.View.Close()
+		if err != nil {
+			return fmt.Errorf("failed to close DB view: %w", err)
+		}
+		s.View = nil
+	}
+	return nil
+}
+
 // NewPrivateMemCachedStore creates a new private (unlocked) MemCachedStore object.
-// Private cached stores are closed after Persist.
+// Private cached stores are closed after Persist. If lower is a MemCachedStore
+// with an opened view, the view is shared with the new store (but is not owned
+// by it).
 func NewPrivateMemCachedStore(lower Store) *MemCachedStore {
+	var view IView
+	if cache, ok := lower.(*MemCachedStore); ok {
+		view = cache.View
+	}
 	return &MemCachedStore{
 		MemoryStore: *NewMemoryStore(),
 		private:     true,
 		ps:          lower,
+		View:        view,
 	}
+}
+
+// NewPrivateMemCachedStoreWithView is similar to NewPrivateMemCachedStore, but
+// it opens a new read-only view of the lower persistent Store that is used for
+// all read operations. The view must be released via Finalize.
+func NewPrivateMemCachedStoreWithView(lower Store) *MemCachedStore {
+	view, err := lower.BeginView()
+	if err != nil {
+		panic(fmt.Errorf("failed to initialize read transaction to lower persistent storage: %w", err))
+	}
+	s := NewPrivateMemCachedStore(lower)
+	s.View = view
+	return s
 }
 
 // lock write-locks non-private store.
@@ -91,10 +131,46 @@ func (s *MemCachedStore) runlock() {
 	}
 }
 
-// Get implements the Store interface.
+// BeginView implements the Store interface.
+func (s *MemCachedStore) BeginView() (IView, error) {
+	s.rlock()
+	defer s.runlock()
+	// TODO: @roman-khimov, here we need a mutex to avoid concurrent access to s.ps
+	// (which may be changed by [persist]). Do we need to use s.plock instead? It's not
+	// quite correct since s.plock is used for persist protection only, but at the same
+	// time looks like s.rlock may be excessive.
+	return s.ps.BeginView()
+}
+
+// Get offers get functionality over underlying DB.
 func (s *MemCachedStore) Get(key []byte) ([]byte, error) {
 	s.rlock()
 	defer s.runlock()
+	var (
+		view = s.View
+		err  error
+	)
+	if view == nil {
+		view, err = s.ps.BeginView()
+		if err != nil {
+			return nil, err
+		}
+		defer view.Close()
+	}
+	return s.getInternal(view, key)
+}
+
+// GetWithView implements the Store interface. It is not designated for the
+// external usage. Use Get instead.
+func (s *MemCachedStore) GetWithView(view IView, key []byte) ([]byte, error) {
+	s.rlock()
+	defer s.runlock()
+	return s.getInternal(view, key)
+}
+
+// getInternal is an internal unprotected version of Get and GetWithView. It's the
+// caller's responsibility to hold s.mut.
+func (s *MemCachedStore) getInternal(view IView, key []byte) ([]byte, error) {
 	m := s.chooseMap(key)
 	if val, ok := m[string(key)]; ok {
 		if val == nil {
@@ -102,7 +178,7 @@ func (s *MemCachedStore) Get(key []byte) ([]byte, error) {
 		}
 		return val, nil
 	}
-	return s.ps.Get(key)
+	return s.ps.GetWithView(view, key)
 }
 
 // Put puts new KV pair into the store.
@@ -126,6 +202,17 @@ func (s *MemCachedStore) Delete(key []byte) {
 func (s *MemCachedStore) GetBatch() *MemBatch {
 	s.rlock()
 	defer s.runlock()
+	var (
+		view = s.View
+		err  error
+	)
+	if view == nil {
+		view, err = s.ps.BeginView()
+		if err != nil {
+			panic(err)
+		}
+		defer view.Close()
+	}
 	var b MemBatch
 
 	b.Put = make([]KeyValueExists, 0, len(s.mem)+len(s.stor))
@@ -133,7 +220,7 @@ func (s *MemCachedStore) GetBatch() *MemBatch {
 	for _, m := range []map[string][]byte{s.mem, s.stor} {
 		for k, v := range m {
 			key := []byte(k)
-			_, err := s.ps.Get(key)
+			_, err := s.ps.GetWithView(view, key)
 			if v == nil {
 				b.Deleted = append(b.Deleted, KeyValueExists{KeyValue: KeyValue{Key: key}, Exists: err == nil})
 			} else {
@@ -152,10 +239,28 @@ func (s *MemCachedStore) PutChangeSet(puts map[string][]byte, stores map[string]
 	return nil
 }
 
-// Seek implements the Store interface.
+// Seek offers the DB seek functionality. See Store comments for behaviour details.
 func (s *MemCachedStore) Seek(rng SeekRange, cont func(k, v []byte) bool) {
 	ps, memRes := s.prepareSeekMemSnapshot(rng)
-	performSeek(context.Background(), ps, memRes, rng, false, cont)
+	var (
+		view = s.View
+		err  error
+	)
+	if view == nil {
+		view, err = ps.BeginView()
+		if err != nil {
+			panic(err)
+		}
+		defer view.Close()
+	}
+	performSeek(context.Background(), view, ps, memRes, rng, false, cont)
+}
+
+// SeekWithView implements the Store interface. It is not designated for the
+// external usage. Use Seek instead.
+func (s *MemCachedStore) SeekWithView(view IView, rng SeekRange, cont func(k, v []byte) bool) {
+	ps, memRes := s.prepareSeekMemSnapshot(rng)
+	performSeek(context.Background(), view, ps, memRes, rng, false, cont)
 }
 
 // GetStorageChanges returns all current storage changes. It can only be done for private
@@ -173,8 +278,23 @@ func (s *MemCachedStore) GetStorageChanges() map[string][]byte {
 func (s *MemCachedStore) SeekAsync(ctx context.Context, rng SeekRange, cutPrefix bool) chan KeyValue {
 	res := make(chan KeyValue)
 	ps, memRes := s.prepareSeekMemSnapshot(rng)
+	var (
+		view      = s.View
+		closeView bool
+		err       error
+	)
+	if view == nil {
+		view, err = ps.BeginView()
+		if err != nil {
+			panic(err)
+		}
+		closeView = true
+	}
 	go func() {
-		performSeek(ctx, ps, memRes, rng, cutPrefix, func(k, v []byte) bool {
+		if closeView {
+			defer view.Close()
+		}
+		performSeek(ctx, view, ps, memRes, rng, cutPrefix, func(k, v []byte) bool {
 			select {
 			case <-ctx.Done():
 				return false
@@ -230,7 +350,7 @@ func (s *MemCachedStore) prepareSeekMemSnapshot(rng SeekRange) (Store, []KeyValu
 // `cutPrefix` denotes whether provided key needs to be cut off the resulting keys.
 // `rng` specifies prefix items must match and point to start seeking from. Backwards
 // seeking from some point is supported with corresponding `rng` field set.
-func performSeek(ctx context.Context, ps Store, memRes []KeyValueExists, rng SeekRange, cutPrefix bool, cont func(k, v []byte) bool) {
+func performSeek(ctx context.Context, view IView, ps Store, memRes []KeyValueExists, rng SeekRange, cutPrefix bool, cont func(k, v []byte) bool) {
 	lPrefix := len(string(rng.Prefix))
 	var cmpFunc = getCmpFunc(rng.Backwards)
 
@@ -303,7 +423,7 @@ func performSeek(ctx context.Context, ps Store, memRes []KeyValueExists, rng See
 		if rng.SearchDepth > 1 {
 			rng.SearchDepth--
 		}
-		ps.Seek(rng, mergeFunc)
+		ps.SeekWithView(view, rng, mergeFunc)
 	}
 
 	if !done && haveMem {
@@ -353,16 +473,20 @@ func (s *MemCachedStore) PersistPrivate(private ...*MemCachedStore) int {
 	for i, p := range private {
 		if !p.private {
 			panic(fmt.Sprintf("memcached store %d is not private", i)) // program bug
-		}
+		} /* // Not an option anymore, lower store is changed by BC persisting routine every persist.
 		if p.ps.(*MemCachedStore) != s {
 			panic(fmt.Sprintf("persistent layer mismatch for memcached store %d", i)) // program bug
-		}
+		}*/
 		keys += len(p.mem) + len(p.stor)
-	}
+	} /*
+		// TODO: kludge;
+		private[0].Finalize()
+		for _, p := range private {
+			_ = p.Finalize() // TODO: err
+		}*/
 	if keys == 0 {
 		return 0
 	}
-
 	s.lock()
 	for _, p := range private {
 		s.putChangeSet(p.mem, p.stor)
@@ -387,6 +511,7 @@ func (s *MemCachedStore) persist(isSync bool) (int, error) {
 		if err != nil {
 			return 0, err
 		}
+		// For private stores it's OK to erase these maps since no one will use them after persist.
 		s.mem = nil
 		s.stor = nil
 		return keys, nil
@@ -408,6 +533,7 @@ func (s *MemCachedStore) persist(isSync bool) (int, error) {
 	// unprotected while writes are handled by s proper.
 	var tempstore = &MemCachedStore{MemoryStore: MemoryStore{mem: s.mem, stor: s.stor}, ps: s.ps}
 	s.ps = tempstore
+	// here should be view.
 	s.mem = make(map[string][]byte, len(s.mem))
 	s.stor = make(map[string][]byte, len(s.stor))
 	if !isSync {
@@ -418,20 +544,23 @@ func (s *MemCachedStore) persist(isSync bool) (int, error) {
 	if !isSync {
 		s.mut.Lock()
 	}
-	if err == nil {
-		// tempstore.mem and tempstore.del are completely flushed now
-		// to tempstore.ps, so all KV pairs are the same and this
-		// substitution has no visible effects.
-		s.ps = tempstore.ps
-	} else {
-		// We're toast. We'll try to still keep proper state, but OOM
-		// killer will get to us eventually.
-		maps.Copy(tempstore.mem, s.mem)
-		maps.Copy(tempstore.stor, s.stor)
-		s.ps = tempstore.ps
-		s.mem = tempstore.mem
-		s.stor = tempstore.stor
-	}
+	//if err == nil {
+	/*
+			// tempstore.mem and tempstore.del are completely flushed now
+			// to tempstore.ps, so all KV pairs are the same and this
+			// substitution has no visible effects.
+			s.ps = tempstore.ps // here we should use some flag to preserve copy (?) of KVs in case if pending read tx still needs it
+
+		} else {
+	*/
+	// We're toast. We'll try to still keep proper state, but OOM
+	// killer will get to us eventually.
+	maps.Copy(tempstore.mem, s.mem)
+	maps.Copy(tempstore.stor, s.stor)
+	s.ps = tempstore.ps
+	s.mem = tempstore.mem
+	s.stor = tempstore.stor
+	//}
 	s.mut.Unlock()
 	return keys, err
 }

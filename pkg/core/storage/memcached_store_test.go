@@ -49,6 +49,14 @@ func TestMemCachedPutGetDelete(t *testing.T) {
 	assert.Equal(t, err, storage.ErrKeyNotFound)
 }
 
+func getFromStore(t *testing.T, ps storage.Store, key []byte) ([]byte, error) {
+	view, err := ps.BeginView()
+	require.NoError(t, err)
+	v, err := ps.GetWithView(view, key)
+	require.NoError(t, view.Close())
+	return v, err
+}
+
 func testMemCachedStorePersist(t *testing.T, ps storage.Store) {
 	// cached Store
 	ts := storage.NewMemCachedStore(ps)
@@ -56,25 +64,25 @@ func testMemCachedStorePersist(t *testing.T, ps storage.Store) {
 	c, err := ts.Persist()
 	assert.Equal(t, nil, err)
 	assert.Equal(t, 0, c)
-	// persisting one key should result in one key in ps and nothing in ts
+	// persisting one key should result in one key in ps and the same key in ts (ts is not cleaned up)
 	ts.Put([]byte("key"), []byte("value"))
 	checkBatch(t, ts, []storage.KeyValueExists{{KeyValue: storage.KeyValue{Key: []byte("key"), Value: []byte("value")}}}, nil)
 	c, err = ts.Persist()
-	checkBatch(t, ts, nil, nil)
+	checkBatch(t, ts, []storage.KeyValueExists{{KeyValue: storage.KeyValue{Key: []byte("key"), Value: []byte("value")}, Exists: true}}, nil)
 	assert.Equal(t, nil, err)
 	assert.Equal(t, 1, c)
-	v, err := ps.Get([]byte("key"))
+	v, err := getFromStore(t, ps, []byte("key"))
 	assert.Equal(t, nil, err)
 	assert.Equal(t, []byte("value"), v)
-	v, err = ts.MemoryStore.Get([]byte("key"))
-	assert.Equal(t, storage.ErrKeyNotFound, err)
-	assert.Equal(t, []byte(nil), v)
+	v, err = ts.MemoryStore.GetWithView(nil, []byte("key"))
+	assert.Equal(t, nil, err)
+	assert.Equal(t, []byte("value"), v)
 	// now we overwrite the previous `key` contents and also add `key2`,
 	ts.Put([]byte("key"), []byte("newvalue"))
 	ts.Put([]byte("key2"), []byte("value2"))
 	// this is to check that now key is written into the ps before we do
 	// persist
-	v, err = ps.Get([]byte("key2"))
+	v, err = getFromStore(t, ps, []byte("key2"))
 	assert.Equal(t, storage.ErrKeyNotFound, err)
 	assert.Equal(t, []byte(nil), v)
 	checkBatch(t, ts, []storage.KeyValueExists{
@@ -82,39 +90,46 @@ func testMemCachedStorePersist(t *testing.T, ps storage.Store) {
 		{KeyValue: storage.KeyValue{Key: []byte("key2"), Value: []byte("value2")}},
 	}, nil)
 	// two keys should be persisted (one overwritten and one new) and
-	// available in the ps
+	// available in the ps; but underlying memory store should still contain these keys
 	c, err = ts.Persist()
-	checkBatch(t, ts, nil, nil)
+	checkBatch(t, ts, []storage.KeyValueExists{
+		{KeyValue: storage.KeyValue{Key: []byte("key"), Value: []byte("newvalue")}, Exists: true},
+		{KeyValue: storage.KeyValue{Key: []byte("key2"), Value: []byte("value2")}, Exists: true},
+	}, nil)
 	assert.Equal(t, nil, err)
 	assert.Equal(t, 2, c)
-	v, err = ts.MemoryStore.Get([]byte("key"))
-	assert.Equal(t, storage.ErrKeyNotFound, err)
-	assert.Equal(t, []byte(nil), v)
-	v, err = ts.MemoryStore.Get([]byte("key2"))
-	assert.Equal(t, storage.ErrKeyNotFound, err)
-	assert.Equal(t, []byte(nil), v)
-	v, err = ps.Get([]byte("key"))
+	v, err = ts.MemoryStore.GetWithView(nil, []byte("key"))
 	assert.Equal(t, nil, err)
 	assert.Equal(t, []byte("newvalue"), v)
-	v, err = ps.Get([]byte("key2"))
+	v, err = ts.MemoryStore.GetWithView(nil, []byte("key2"))
 	assert.Equal(t, nil, err)
 	assert.Equal(t, []byte("value2"), v)
-	checkBatch(t, ts, nil, nil)
-	// we've persisted some values, make sure successive persist is a no-op
+	v, err = getFromStore(t, ps, []byte("key"))
+	assert.Equal(t, nil, err)
+	assert.Equal(t, []byte("newvalue"), v)
+	v, err = getFromStore(t, ps, []byte("key2"))
+	assert.Equal(t, nil, err)
+	assert.Equal(t, []byte("value2"), v)
+	checkBatch(t, ts, []storage.KeyValueExists{
+		{KeyValue: storage.KeyValue{Key: []byte("key"), Value: []byte("newvalue")}, Exists: true},
+		{KeyValue: storage.KeyValue{Key: []byte("key2"), Value: []byte("value2")}, Exists: true},
+	}, nil)
+	// we've persisted some values, make sure successive persist implies same values persist
 	c, err = ts.Persist()
 	assert.Equal(t, nil, err)
-	assert.Equal(t, 0, c)
-	// test persisting deletions
+	assert.Equal(t, 2, c)
+	// test persisting deletions on fresh ts
+	ts = storage.NewMemCachedStore(ps)
 	ts.Delete([]byte("key"))
 	checkBatch(t, ts, nil, []storage.KeyValueExists{{KeyValue: storage.KeyValue{Key: []byte("key")}, Exists: true}})
 	c, err = ts.Persist()
-	checkBatch(t, ts, nil, nil)
+	checkBatch(t, ts, nil, []storage.KeyValueExists{{KeyValue: storage.KeyValue{Key: []byte("key")}, Exists: false}})
 	assert.Equal(t, nil, err)
 	assert.Equal(t, 1, c)
-	v, err = ps.Get([]byte("key"))
+	v, err = getFromStore(t, ps, []byte("key"))
 	assert.Equal(t, storage.ErrKeyNotFound, err)
 	assert.Equal(t, []byte(nil), v)
-	v, err = ps.Get([]byte("key2"))
+	v, err = getFromStore(t, ps, []byte("key2"))
 	assert.Equal(t, nil, err)
 	assert.Equal(t, []byte("value2"), v)
 }
@@ -314,6 +329,10 @@ func BenchmarkCachedSeek(t *testing.B) {
 	}
 }
 
+type badView struct{}
+
+func (badView) Close() error { return nil }
+
 type BadStore struct {
 	onPutBatch func()
 }
@@ -335,6 +354,15 @@ func (b *BadStore) Seek(rng storage.SeekRange, f func(k, v []byte) bool) {
 }
 func (b *BadStore) SeekGC(rng storage.SeekRange, keepCont func(k, v []byte) (bool, bool)) error {
 	return nil
+}
+func (b *BadStore) BeginView() (storage.IView, error) {
+	return badView{}, nil
+}
+func (b *BadStore) GetWithView(_ storage.IView, k []byte) ([]byte, error) {
+	return b.Get(k)
+}
+func (b *BadStore) SeekWithView(_ storage.IView, rng storage.SeekRange, f func(k, v []byte) bool) {
+	b.Seek(rng, f)
 }
 func (b *BadStore) Close() error {
 	return nil
