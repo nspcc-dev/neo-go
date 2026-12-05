@@ -881,6 +881,22 @@ var rpcTestCases = map[string][]rpcTestCase{
 			},
 		},
 		{
+			name:   "empty page after start",
+			params: fmt.Sprintf(`["%s", "%s", "%s"]`, testContractHashLE, base64.StdEncoding.EncodeToString([]byte("aa")), base64.StdEncoding.EncodeToString([]byte("aa50"))),
+			result: func(_ *executor) any { return new(result.FindStorage) },
+			check: func(t *testing.T, e *executor, res any) {
+				actual, ok := res.(*result.FindStorage)
+				require.True(t, ok)
+
+				expected := &result.FindStorage{
+					Results:   []result.KeyValue{},
+					Next:      []byte("aa50"),
+					Truncated: false,
+				}
+				require.Equal(t, expected, actual)
+			},
+		},
+		{
 			name:   "empty prefix",
 			params: fmt.Sprintf(`["%s", ""]`, storageContractHash),
 			result: func(_ *executor) any { return new(result.FindStorage) },
@@ -1047,6 +1063,22 @@ var rpcTestCases = map[string][]rpcTestCase{
 					},
 					Next:      []byte("aa10"),
 					Truncated: true,
+				}
+				require.Equal(t, expected, actual)
+			},
+		},
+		{
+			name:   "empty page after start",
+			params: fmt.Sprintf(`["%s", "%s", "%s", "%s"]`, block20StateRootLE, testContractHashLE, base64.StdEncoding.EncodeToString([]byte("aa")), base64.StdEncoding.EncodeToString([]byte("aa50"))),
+			result: func(_ *executor) any { return new(result.FindStorage) },
+			check: func(t *testing.T, e *executor, res any) {
+				actual, ok := res.(*result.FindStorage)
+				require.True(t, ok)
+
+				expected := &result.FindStorage{
+					Results:   []result.KeyValue{},
+					Next:      []byte("aa50"),
+					Truncated: false,
 				}
 				require.Equal(t, expected, actual)
 			},
