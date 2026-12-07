@@ -561,11 +561,11 @@ func TestRecoverFundTransactions(t *testing.T) {
 	require.Equal(t, ta.tx, tx)
 }
 
-func TestRecoveredFundEvent_FromStackItem(t *testing.T) {
+func testAccountEventFromStackItem(t *testing.T, decode func(*stackitem.Array) (util.Uint160, error)) {
 	tcs := []struct {
 		name     string
 		in       []stackitem.Item
-		expected *RecoveredFundEvent
+		expected util.Uint160
 		err      string
 	}{
 		{
@@ -589,22 +589,19 @@ func TestRecoveredFundEvent_FromStackItem(t *testing.T) {
 			err:  "failed to unwrap account",
 		},
 		{
-			name: "good",
-			in:   []stackitem.Item{stackitem.Make(util.Uint160{1, 2, 3})},
-			expected: &RecoveredFundEvent{
-				Account: util.Uint160{1, 2, 3},
-			},
+			name:     "good",
+			in:       []stackitem.Item{stackitem.Make(util.Uint160{1, 2, 3})},
+			expected: util.Uint160{1, 2, 3},
 		},
 	}
 
 	for _, tc := range tcs {
 		t.Run(tc.name, func(t *testing.T) {
-			actual := new(RecoveredFundEvent)
 			var in *stackitem.Array
 			if tc.in != nil {
 				in = stackitem.NewArray(tc.in)
 			}
-			err := actual.FromStackItem(in)
+			actual, err := decode(in)
 			if len(tc.err) != 0 {
 				require.ErrorContains(t, err, tc.err)
 			} else {
@@ -613,6 +610,30 @@ func TestRecoveredFundEvent_FromStackItem(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRecoveredFundEvent_FromStackItem(t *testing.T) {
+	testAccountEventFromStackItem(t, func(in *stackitem.Array) (util.Uint160, error) {
+		var e RecoveredFundEvent
+		err := e.FromStackItem(in)
+		return e.Account, err
+	})
+}
+
+func TestAccountBlockedEvent_FromStackItem(t *testing.T) {
+	testAccountEventFromStackItem(t, func(in *stackitem.Array) (util.Uint160, error) {
+		var e AccountBlockedEvent
+		err := e.FromStackItem(in)
+		return e.Account, err
+	})
+}
+
+func TestAccountUnblockedEvent_FromStackItem(t *testing.T) {
+	testAccountEventFromStackItem(t, func(in *stackitem.Array) (util.Uint160, error) {
+		var e AccountUnblockedEvent
+		err := e.FromStackItem(in)
+		return e.Account, err
+	})
 }
 
 func TestHardforkActivationScheduledEvent_FromStackItem(t *testing.T) {
