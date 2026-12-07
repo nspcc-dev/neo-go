@@ -146,8 +146,8 @@ github.com/nspcc-dev/go-ordered-json v0.0.0-20260826165212-78b9a86d413c h1:O3hxB
 github.com/nspcc-dev/go-ordered-json v0.0.0-20260826165212-78b9a86d413c/go.mod h1:GzAQ4bD6VZ6orzok4l8tqf7ewlcshsgbbqaYdHPtDbo=
 github.com/nspcc-dev/hrw/v2 v2.0.4 h1:o3Zh/2aF+IgGpvt414f46Ya20WG9u9vWxVd16ErFI8w=
 github.com/nspcc-dev/hrw/v2 v2.0.4/go.mod h1:dUjOx27zTTvoPmT5EG25vSSWL2tKS7ndAa2TPTiZwFo=
-github.com/nspcc-dev/neo-go/pkg/interop v0.0.0-20261116121736-6ae7f42192d7 h1:RFReuKKjw7NgFD93+lrwrbsTjjS0GVkPbEZDWhs7q5k=
-github.com/nspcc-dev/neo-go/pkg/interop v0.0.0-20261116121736-6ae7f42192d7/go.mod h1:+nqk9W9KbuvjqA2bQfGTuRKn7FQwcVyhlIDz8hB3f2c=
+github.com/nspcc-dev/neo-go/pkg/interop v0.0.0-20261207171658-42f0f7b051aa h1:ji0sK1h5yVa7JjGjrza2vHm1Y2wRGv6ayPqXmrTXSbM=
+github.com/nspcc-dev/neo-go/pkg/interop v0.0.0-20261207171658-42f0f7b051aa/go.mod h1:+nqk9W9KbuvjqA2bQfGTuRKn7FQwcVyhlIDz8hB3f2c=
 github.com/nspcc-dev/neofs-sdk-go v1.0.0-rc.25 h1:XOE1B2huiwuVsryNwpQyzVD8B3ChoHV85j4S+rAbCXo=
 github.com/nspcc-dev/neofs-sdk-go v1.0.0-rc.25/go.mod h1:AMCID3qO4GK2/eYF08a9NyCFLYN9DYXIP7stOx5NBh0=
 github.com/nspcc-dev/rfc6979 v0.2.4 h1:NBgsdCjhLpEPJZqmC9rciMZDcSY297po2smeaRjw57k=

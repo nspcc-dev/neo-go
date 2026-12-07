@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/nspcc-dev/neo-go v0.123.1-0.20261106121653-19c254f768ff
-	github.com/nspcc-dev/neo-go/pkg/interop v0.0.0-20261116121736-6ae7f42192d7
+	github.com/nspcc-dev/neo-go/pkg/interop v0.0.0-20261207171658-42f0f7b051aa
 	github.com/stretchr/testify v1.12.1
 )
 
