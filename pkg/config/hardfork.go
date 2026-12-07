@@ -71,7 +71,8 @@ const (
 	// https://github.com/neo-project/neo/pull/4588).
 	HFHuyao // Huyao
 	// HFIara represents hard-fork introduced in #4410 (ported from
-	// https://github.com/neo-project/neo/pull/4717).
+	// https://github.com/neo-project/neo/pull/4717), #4551 (ported from
+	// https://github.com/neo-project/neo/pull/4870).
 	HFIara // Iara
 	// HFJackalope represents hard-fork introduced in #4446 (ported from
 	// https://github.com/neo-project/neo/pull/4791).
