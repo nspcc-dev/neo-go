@@ -453,6 +453,10 @@ func (s *service) handleChainBlock(b *coreb.Block) {
 }
 
 func (s *service) validatePayload(p *Payload) bool {
+	if p.ValidBlockStart != 0 || p.ValidBlockEnd != p.BlockIndex {
+		return false
+	}
+
 	validators := s.getValidators()
 	if int(p.message.ValidatorIndex) >= len(validators) {
 		return false
