@@ -106,6 +106,16 @@ type HardforkActivationScheduledEvent struct {
 	ActivationHeight uint32
 }
 
+// AccountBlockedEvent represents an AccountBlocked Policy event.
+type AccountBlockedEvent struct {
+	Account util.Uint160
+}
+
+// AccountUnblockedEvent represents an AccountUnblocked Policy event.
+type AccountUnblockedEvent struct {
+	Account util.Uint160
+}
+
 // NewReader creates an instance of ContractReader that can be used to read
 // data from the contract.
 func NewReader(invoker Invoker) *ContractReader {
@@ -721,6 +731,22 @@ func recoverFundScript(account util.Uint160, token util.Uint160) []byte {
 // FromStackItem converts provided [stackitem.Array] to RecoveredFundEvent or
 // returns an error if it's not possible to do so.
 func (e *RecoveredFundEvent) FromStackItem(item *stackitem.Array) error {
+	return decodeAccountEvent(item, &e.Account)
+}
+
+// FromStackItem converts provided [stackitem.Array] to AccountBlockedEvent or
+// returns an error if it's not possible to do so.
+func (e *AccountBlockedEvent) FromStackItem(item *stackitem.Array) error {
+	return decodeAccountEvent(item, &e.Account)
+}
+
+// FromStackItem converts provided [stackitem.Array] to AccountUnblockedEvent or
+// returns an error if it's not possible to do so.
+func (e *AccountUnblockedEvent) FromStackItem(item *stackitem.Array) error {
+	return decodeAccountEvent(item, &e.Account)
+}
+
+func decodeAccountEvent(item *stackitem.Array, dst *util.Uint160) error {
 	if item == nil {
 		return errors.New("nil item")
 	}
@@ -737,7 +763,7 @@ func (e *RecoveredFundEvent) FromStackItem(item *stackitem.Array) error {
 	if err != nil {
 		return fmt.Errorf("invalid account: %w", err)
 	}
-	e.Account, err = util.Uint160DecodeBytesBE(h)
+	*dst, err = util.Uint160DecodeBytesBE(h)
 	if err != nil {
 		return fmt.Errorf("failed to unwrap account: %w", err)
 	}

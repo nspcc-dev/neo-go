@@ -1364,3 +1364,157 @@ func TestPolicy_WhitelistFeeNestedCalls(t *testing.T) {
 		}
 	}
 }
+
+func TestPolicy_BlockUnblockEvents(t *testing.T) {
+	check := func(t *testing.T, enableIara bool) {
+		c := newCustomNativeClient(t, nativenames.Policy, func(cfg *config.Blockchain) {
+			cfg.Hardforks = map[string]uint32{
+				config.HFHuyao.String(): 0,
+			}
+		})
+		if enableIara {
+			c.ScheduleHardforks(t, map[config.Hardfork]uint32{
+				config.HFIara: c.Chain.BlockHeight() + 2,
+			})
+			c.AddNewBlock(t)
+		}
+		require.Equal(t, enableIara, c.Chain.IsHardforkEnabled(new(config.HFIara), c.Chain.BlockHeight()))
+
+		e := c.Executor
+		committeeInvoker := c.WithSigners(c.Committee)
+		unlucky := util.Uint160{1, 2, 3}
+
+		checkEvent := func(t *testing.T, h util.Uint256, name string, acc util.Uint160) {
+			var expected []state.NotificationEvent
+			if enableIara {
+				expected = []state.NotificationEvent{{
+					ScriptHash: nativehashes.PolicyContract,
+					Name:       name,
+					Item:       stackitem.NewArray([]stackitem.Item{stackitem.NewByteArray(acc.BytesBE())}),
+				}}
+			}
+			e.CheckTxNotificationEvents(t, h, expected)
+		}
+
+		// Block new account.
+		h := committeeInvoker.Invoke(t, true, "blockAccount", unlucky)
+		checkEvent(t, h, "AccountBlocked", unlucky)
+
+		// Block already blocked account: no event.
+		h = committeeInvoker.Invoke(t, false, "blockAccount", unlucky)
+		e.CheckTxNotificationEvents(t, h, nil)
+
+		// Unblock blocked account.
+		h = committeeInvoker.Invoke(t, true, "unblockAccount", unlucky)
+		checkEvent(t, h, "AccountUnblocked", unlucky)
+
+		// Unblock not-blocked account: no event.
+		h = committeeInvoker.Invoke(t, false, "unblockAccount", unlucky)
+		e.CheckTxNotificationEvents(t, h, nil)
+
+		// Deferred vote-revocation path (voter with NEO + unclaimed GAS).
+		voter := c.NewAccount(t, 1001_0000_0000)
+		candidate := c.NewAccount(t, 1)
+		pub := candidate.(neotest.SingleSigner).Account().PublicKey()
+
+		e.ValidatorInvoker(nativehashes.NeoToken).Invoke(t, true, "transfer", e.Validator.ScriptHash(), voter.ScriptHash(), 1_000, nil)
+		c.NewInvoker(nativehashes.GasToken, voter, candidate).Invoke(t, true, "transfer", voter.ScriptHash(), nativehashes.NeoToken, 1000*native.GASFactor, pub.Bytes())
+		c.NewInvoker(nativehashes.NeoToken, voter).Invoke(t, true, "vote", voter.ScriptHash(), pub.Bytes())
+		e.GenerateNewBlocks(t, 5)
+
+		unclaimed, err := e.Chain.CalculateClaimable(voter.ScriptHash(), e.Chain.BlockHeight()+1)
+		require.NoError(t, err)
+		h = committeeInvoker.Invoke(t, true, "blockAccount", voter.ScriptHash())
+		expected := []state.NotificationEvent{
+			{
+				ScriptHash: nativehashes.NeoToken,
+				Name:       "Vote",
+				Item: stackitem.NewArray([]stackitem.Item{
+					stackitem.Make(voter.ScriptHash()),
+					stackitem.Make(pub.Bytes()),
+					stackitem.Null{},
+					stackitem.Make(1_000),
+				}),
+			},
+			{
+				ScriptHash: nativehashes.GasToken,
+				Name:       "Transfer",
+				Item: stackitem.NewArray([]stackitem.Item{
+					stackitem.Null{},
+					stackitem.Make(nativehashes.Treasury),
+					stackitem.Make(unclaimed),
+				}),
+			},
+		}
+		if enableIara {
+			expected = append(expected, state.NotificationEvent{
+				ScriptHash: nativehashes.PolicyContract,
+				Name:       "AccountBlocked",
+				Item:       stackitem.NewArray([]stackitem.Item{stackitem.NewByteArray(voter.ScriptHash().BytesBE())}),
+			})
+		}
+		e.CheckTxNotificationEvents(t, h, expected)
+
+		h = committeeInvoker.Invoke(t, true, "unblockAccount", voter.ScriptHash())
+		checkEvent(t, h, "AccountUnblocked", voter.ScriptHash())
+	}
+
+	t.Run("pre-Iara", func(t *testing.T) {
+		check(t, false)
+	})
+	t.Run("post-Iara", func(t *testing.T) {
+		check(t, true)
+	})
+}
+
+func TestPolicy_UnblockAccountCallFlags(t *testing.T) {
+	check := func(t *testing.T, enableIara bool) {
+		c := newCustomNativeClient(t, nativenames.Policy, func(cfg *config.Blockchain) {
+			cfg.Hardforks = map[string]uint32{
+				config.HFHuyao.String(): 0,
+			}
+		})
+		if enableIara {
+			c.ScheduleHardforks(t, map[config.Hardfork]uint32{
+				config.HFIara: c.Chain.BlockHeight() + 2,
+			})
+			c.AddNewBlock(t)
+		}
+		require.Equal(t, enableIara, c.Chain.IsHardforkEnabled(new(config.HFIara), c.Chain.BlockHeight()))
+
+		committeeInvoker := c.WithSigners(c.Committee)
+		unlucky := util.Uint160{1, 2, 3}
+		committeeInvoker.Invoke(t, true, "blockAccount", unlucky)
+
+		unblockScript := func(flags callflag.CallFlag) []byte {
+			w := io.NewBufBinWriter()
+			emit.AppCall(w.BinWriter, nativehashes.PolicyContract, "unblockAccount", flags, unlucky)
+			require.NoError(t, w.Err)
+			return w.Bytes()
+		}
+
+		if !enableIara {
+			committeeInvoker.InvokeScriptCheckHALT(t, unblockScript(callflag.States), committeeInvoker.Signers, stackitem.NewBool(true))
+			committeeInvoker.Invoke(t, false, "isBlocked", unlucky)
+			return
+		}
+
+		committeeInvoker.InvokeScriptCheckFAULT(t, unblockScript(callflag.States), committeeInvoker.Signers, "missing call flags for native")
+		committeeInvoker.Invoke(t, true, "isBlocked", unlucky)
+
+		h := committeeInvoker.InvokeScriptCheckHALT(t, unblockScript(callflag.States|callflag.AllowNotify), committeeInvoker.Signers, stackitem.NewBool(true))
+		c.CheckTxNotificationEvents(t, h, []state.NotificationEvent{{
+			ScriptHash: nativehashes.PolicyContract,
+			Name:       "AccountUnblocked",
+			Item:       stackitem.NewArray([]stackitem.Item{stackitem.NewByteArray(unlucky.BytesBE())}),
+		}})
+		committeeInvoker.Invoke(t, false, "isBlocked", unlucky)
+	}
+
+	t.Run("pre-Iara", func(t *testing.T) {
+		check(t, false)
+	})
+	t.Run("post-Iara", func(t *testing.T) {
+		check(t, true)
+	})
+}

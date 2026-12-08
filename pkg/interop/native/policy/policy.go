@@ -76,7 +76,7 @@ func BlockAccount(addr interop.Hash160) bool {
 
 // UnblockAccount represents `unblockAccount` method of Policy native contract.
 func UnblockAccount(addr interop.Hash160) bool {
-	return neogointernal.CallWithToken(Hash, "unblockAccount", int(contract.States), addr).(bool)
+	return neogointernal.CallWithToken(Hash, "unblockAccount", int(contract.States|contract.AllowNotify), addr).(bool)
 }
 
 // GetMaxValidUntilBlockIncrement represents `getMaxValidUntilBlockIncrement` method of Policy native contract.

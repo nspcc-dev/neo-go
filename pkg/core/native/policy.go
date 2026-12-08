@@ -235,7 +235,10 @@ func NewPolicy() *Policy {
 
 	desc = NewDescriptor("unblockAccount", smartcontract.BoolType,
 		manifest.NewParameter("account", smartcontract.Hash160Type))
-	md = NewMethodAndPrice(p.unblockAccount, 1<<15, callflag.States)
+	md = NewMethodAndPrice(p.unblockAccountV0, 1<<15, callflag.States, config.HFDefault, config.HFIara)
+	p.AddMethod(md, desc)
+
+	md = NewMethodAndPrice(p.unblockAccountV1, 1<<15, callflag.States|callflag.AllowNotify, config.HFIara)
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("getMaxValidUntilBlockIncrement", smartcontract.IntegerType)
@@ -345,6 +348,18 @@ func NewPolicy() *Policy {
 		manifest.NewParameter("activationHeight", smartcontract.IntegerType),
 	)
 	eMD = NewEvent(eDesc, config.HFHuyao)
+	p.AddEvent(eMD)
+
+	eDesc = NewEventDescriptor("AccountBlocked",
+		manifest.NewParameter("account", smartcontract.Hash160Type),
+	)
+	eMD = NewEvent(eDesc, config.HFIara)
+	p.AddEvent(eMD)
+
+	eDesc = NewEventDescriptor("AccountUnblocked",
+		manifest.NewParameter("account", smartcontract.Hash160Type),
+	)
+	eMD = NewEvent(eDesc, config.HFIara)
 	p.AddEvent(eMD)
 
 	return p
@@ -767,6 +782,12 @@ func (p *Policy) BlockAccountInternalDeferrable(ic *interop.Context, hash util.U
 			cache.blockedAccounts = append(cache.blockedAccounts[:i+1], cache.blockedAccounts[i:]...)
 			cache.blockedAccounts[i] = hash
 		}
+		if ic.IsHardforkEnabled(config.HFIara) {
+			err := ic.AddNotification(p.Hash, "AccountBlocked", stackitem.NewArray([]stackitem.Item{stackitem.NewByteArray(hash.BytesBE())}))
+			if err != nil {
+				panic(err)
+			}
+		}
 		handleRes(true)
 	}
 
@@ -785,9 +806,19 @@ func (p *Policy) BlockAccountInternalDeferrable(ic *interop.Context, hash util.U
 	continuation()
 }
 
-// unblockAccount is a Policy contract method that removes the given account hash from
-// the list of blocked accounts.
-func (p *Policy) unblockAccount(ic *interop.Context, args []stackitem.Item) stackitem.Item {
+// unblockAccountV0 is a pre-Iara Policy contract method that removes the given
+// account hash from the list of blocked accounts.
+func (p *Policy) unblockAccountV0(ic *interop.Context, args []stackitem.Item) stackitem.Item {
+	return p.unblockAccountGeneric(ic, args, false)
+}
+
+// unblockAccountV1 is a Policy contract method that removes the given account
+// hash from the list of blocked accounts and emits an AccountUnblocked notification.
+func (p *Policy) unblockAccountV1(ic *interop.Context, args []stackitem.Item) stackitem.Item {
+	return p.unblockAccountGeneric(ic, args, true)
+}
+
+func (p *Policy) unblockAccountGeneric(ic *interop.Context, args []stackitem.Item, emitEvent bool) stackitem.Item {
 	if !p.NEO.CheckCommittee(ic) {
 		panic("invalid committee signature")
 	}
@@ -800,6 +831,12 @@ func (p *Policy) unblockAccount(ic *interop.Context, args []stackitem.Item) stac
 	ic.DAO.DeleteStorageItem(p.ID, key)
 	cache := ic.DAO.GetRWCache(p.ID).(*PolicyCache)
 	cache.blockedAccounts = append(cache.blockedAccounts[:i], cache.blockedAccounts[i+1:]...)
+	if emitEvent {
+		err := ic.AddNotification(p.Hash, "AccountUnblocked", stackitem.NewArray([]stackitem.Item{stackitem.NewByteArray(hash.BytesBE())}))
+		if err != nil {
+			panic(err)
+		}
+	}
 	return stackitem.NewBool(true)
 }
 
