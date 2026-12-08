@@ -1248,10 +1248,18 @@ func (c *codegen) Visit(node ast.Node) ast.Visitor {
 			// [4]int(someSlice), including slice-to-array (Go 1.20).
 			c.emitArrayConversion(typ.(*types.Array))
 			return nil
-		case *ast.InterfaceType:
-			// It's a type conversion into some interface. Programmer is responsible
-			// for the conversion to be appropriate, just load the arg.
+		case *ast.InterfaceType, *ast.MapType, *ast.ChanType:
+			// Conversions to interface, map or chan types, e.g. interface{}(x)
+			// or map[string]int(m), are no-ops in NeoVM (for interfaces the
+			// programmer is responsible for the conversion to be appropriate),
+			// so just load the arg.
 			ast.Walk(c, n.Args[0])
+			return nil
+		case *ast.StructType:
+			// A conversion to an unnamed struct type, e.g. struct{ A int }(s),
+			// copies the value the same way T(s) does.
+			ast.Walk(c, n.Args[0])
+			c.emitCloneContainer()
 			return nil
 		case *ast.FuncLit, *ast.CallExpr, *ast.IndexExpr:
 			// The function being called is itself an expression that leaves

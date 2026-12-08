@@ -342,6 +342,44 @@ func TestParenthesizedTypeConversionNotSupported(t *testing.T) {
 	require.Contains(t, err.Error(), "not supported")
 }
 
+func TestTypeLiteralConversion(t *testing.T) {
+	runTestCases(t, []testCase{
+		{
+			"map",
+			`package foo
+			type M map[string]int
+			func Main() int {
+				m := M{"a": 42}
+				return map[string]int(m)["a"]
+			}`,
+			big.NewInt(42),
+		},
+		{
+			"struct",
+			`package foo
+			type S struct{ A int }
+			func Main() int {
+				s := S{A: 41}
+				c := struct{ A int }(s)
+				c.A++
+				return s.A*100 + c.A
+			}`,
+			big.NewInt(4142),
+		},
+		{
+			"chan",
+			`package foo
+			type C chan int
+			func Main() int {
+				var c C
+				_ = chan int(c)
+				return 42
+			}`,
+			big.NewInt(42),
+		},
+	})
+}
+
 func TestInterfaceTypeConversion(t *testing.T) {
 	src := `package foo
 	func Main() int {
