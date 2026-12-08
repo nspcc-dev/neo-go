@@ -1160,22 +1160,14 @@ func (c *codegen) Visit(node ast.Node) ast.Visitor {
 		default:
 			c.saveSequencePoint(n.Pos(), n.End())
 		}
-		switch fun := n.Fun.(type) {
+		fun := n.Fun
+		if c.typeAndValueOf(fun).IsType() {
+			// Parenthesized type conversion, e.g. (string)(x), is handled
+			// the same way as the non-parenthesized one, e.g. string(x).
+			fun = ast.Unparen(fun)
+		}
+		switch fun := fun.(type) {
 		case *ast.ParenExpr:
-			if tv := c.typeAndValueOf(fun); tv.IsType() {
-				if _, ok := tv.Type.Underlying().(*types.Signature); !ok {
-					// Other parenthesized conversions, e.g. (string)([]byte{1, 2}),
-					// may require a conversion between representations which
-					// isn't handled here yet.
-					c.prog.Err = fmt.Errorf("parenthesized type conversion to %s is not supported", tv.Type)
-					return nil
-				}
-				// Parenthesized type conversion, e.g. (func() int)(x).
-				// Conversions between func types are no-ops in NeoVM, so
-				// just evaluate the argument being converted.
-				ast.Walk(c, n.Args[0])
-				return nil
-			}
 			// Parenthesized value of func type that is immediately invoked,
 			// e.g. (f)(). Same as a function literal: evaluate n.Fun and
 			// invoke the returned function value.
@@ -1248,11 +1240,11 @@ func (c *codegen) Visit(node ast.Node) ast.Visitor {
 			// [4]int(someSlice), including slice-to-array (Go 1.20).
 			c.emitArrayConversion(typ.(*types.Array))
 			return nil
-		case *ast.InterfaceType, *ast.MapType, *ast.ChanType:
-			// Conversions to interface, map or chan types, e.g. interface{}(x)
-			// or map[string]int(m), are no-ops in NeoVM (for interfaces the
-			// programmer is responsible for the conversion to be appropriate),
-			// so just load the arg.
+		case *ast.InterfaceType, *ast.MapType, *ast.ChanType, *ast.FuncType, *ast.StarExpr:
+			// Conversions to interface, map, chan, func or pointer types, e.g.
+			// interface{}(x), map[string]int(m), (func() int)(x) or (*T)(p),
+			// are no-ops in NeoVM (for interfaces the programmer is responsible
+			// for the conversion to be appropriate), so just load the arg.
 			ast.Walk(c, n.Args[0])
 			return nil
 		case *ast.StructType:
