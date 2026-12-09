@@ -1833,8 +1833,8 @@ func (s *Server) findStorageInternal(id int32, prefix []byte, start []byte, take
 		// Result is an empty list if a contract state is not found as it is in C# implementation.
 		res = &result.FindStorage{Results: make([]result.KeyValue, 0), Next: []byte{}}
 	)
-	if len(start) > 0 {
-		res.Next = start
+	if start != nil {
+		res.Next = append(bytes.Clone(prefix), start...) // Full key, as in C#.
 	}
 	seeker.SeekStorage(id, prefix, start, func(k, v []byte) bool {
 		if start != nil && bytes.Equal(k, start) { // Exclusive cursor: skip everything up to and including the start.
@@ -1906,11 +1906,13 @@ func (s *Server) getFindStorageParams(reqParams params.Params, root ...util.Uint
 		if err != nil {
 			return 0, nil, nil, 0, neorpc.WrapErrorWithData(neorpc.ErrInvalidParams, fmt.Sprintf("invalid start: %s", err))
 		}
-		cutPrefix, ok := bytes.CutPrefix(start, prefix)
-		if !ok {
-			return 0, nil, nil, 0, neorpc.WrapErrorWithData(neorpc.ErrInvalidParams, "invalid start: must start with the given prefix")
-		}
-		if len(start) > 0 {
+		if len(start) == 0 {
+			start = nil // Empty start means the beginning of the prefix, as in C#.
+		} else {
+			cutPrefix, ok := bytes.CutPrefix(start, prefix)
+			if !ok {
+				return 0, nil, nil, 0, neorpc.WrapErrorWithData(neorpc.ErrInvalidParams, "invalid start: must start with the given prefix")
+			}
 			start = cutPrefix
 		}
 	}
