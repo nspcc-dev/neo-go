@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/nspcc-dev/neo-go/pkg/network/capability"
@@ -93,149 +94,156 @@ func (ft *fakeTransp) Close() {
 	ft.closed.Store(true)
 }
 func TestDefaultDiscoverer(t *testing.T) {
-	ts := &fakeTransp{}
-	ts.dialCh = make(chan string)
-	d := NewDefaultDiscovery(nil, time.Second/16, ts)
+	synctest.Test(t, func(t *testing.T) {
+		ts := &fakeTransp{}
+		ts.dialCh = make(chan string)
+		const dialTimeout = time.Second / 16
+		d := NewDefaultDiscovery(nil, dialTimeout, ts)
 
-	tryMaxWait = 1 // Don't waste time.
-	var set1 = []string{"1.1.1.1:10333", "2.2.2.2:10333"}
-	slices.Sort(set1)
+		var set1 = []string{"1.1.1.1:10333", "2.2.2.2:10333"}
+		slices.Sort(set1)
 
-	// Added addresses should end up in the pool and in the unconnected set.
-	// Done twice to check re-adding unconnected addresses, which should be
-	// a no-op.
-	for range 2 {
+		// Added addresses should end up in the pool and in the unconnected set.
+		// Done twice to check re-adding unconnected addresses, which should be
+		// a no-op.
+		for range 2 {
+			d.BackFill(set1...)
+			assert.Equal(t, len(set1), d.PoolCount())
+			set1D := d.UnconnectedPeers()
+			slices.Sort(set1D)
+			assert.Equal(t, 0, len(d.GoodPeers()))
+			assert.Equal(t, 0, len(d.BadPeers()))
+			require.Equal(t, set1, set1D)
+		}
+		require.Equal(t, 2, d.GetFanOut())
+
+		// Request should make goroutines dial our addresses draining the pool.
+		d.RequestRemote(len(set1))
+		dialled := make([]string, 0)
+		for range set1 {
+			dialled = append(dialled, <-ts.dialCh)
+		}
+		// Let the dialers register their connections.
+		synctest.Wait()
+		assert.Equal(t, 0, len(d.UnconnectedPeers()))
+		slices.Sort(dialled)
+		assert.Equal(t, 0, d.PoolCount())
+		assert.Equal(t, 0, len(d.BadPeers()))
+		assert.Equal(t, 0, len(d.GoodPeers()))
+		require.Equal(t, set1, dialled)
+
+		// Registered good addresses should end up in appropriate set.
+		for _, addr := range set1 {
+			d.RegisterGood(&fakeAPeer{
+				addr: addr,
+				peer: addr,
+				version: &payload.Version{
+					Capabilities: capability.Capabilities{{
+						Type: capability.FullNode,
+						Data: &capability.Node{StartHeight: 123},
+					}},
+				},
+			})
+		}
+		gAddrWithCap := d.GoodPeers()
+		gAddrs := make([]string, len(gAddrWithCap))
+		for i, addr := range gAddrWithCap {
+			require.Equal(t, capability.Capabilities{
+				{
+					Type: capability.FullNode,
+					Data: &capability.Node{StartHeight: 123},
+				},
+			}, addr.Capabilities)
+			gAddrs[i] = addr.Address
+		}
+		slices.Sort(gAddrs)
+		assert.Equal(t, 0, d.PoolCount())
+		assert.Equal(t, 0, len(d.UnconnectedPeers()))
+		assert.Equal(t, 0, len(d.BadPeers()))
+		require.Equal(t, set1, gAddrs)
+
+		// Re-adding connected addresses should be no-op.
 		d.BackFill(set1...)
+		assert.Equal(t, 0, len(d.UnconnectedPeers()))
+		assert.Equal(t, 0, len(d.BadPeers()))
+		assert.Equal(t, len(set1), len(d.GoodPeers()))
+		require.Equal(t, 0, d.PoolCount())
+
+		// Unregistering connected should work.
+		for _, addr := range set1 {
+			d.UnregisterConnected(&fakeAPeer{addr: addr, peer: addr}, false)
+		}
+		assert.Equal(t, 2, len(d.UnconnectedPeers())) // They're re-added automatically.
+		assert.Equal(t, 0, len(d.BadPeers()))
+		assert.Equal(t, len(set1), len(d.GoodPeers()))
+		require.Equal(t, 2, d.PoolCount())
+
+		// Now make Dial() fail and wait to see addresses in the bad list.
+		ts.retFalse.Store(1)
 		assert.Equal(t, len(set1), d.PoolCount())
 		set1D := d.UnconnectedPeers()
 		slices.Sort(set1D)
-		assert.Equal(t, 0, len(d.GoodPeers()))
 		assert.Equal(t, 0, len(d.BadPeers()))
 		require.Equal(t, set1, set1D)
-	}
-	require.Equal(t, 2, d.GetFanOut())
 
-	// Request should make goroutines dial our addresses draining the pool.
-	d.RequestRemote(len(set1))
-	dialled := make([]string, 0)
-	for range set1 {
-		select {
-		case a := <-ts.dialCh:
-			dialled = append(dialled, a)
-		case <-time.After(time.Second):
-			t.Fatalf("timeout expecting for transport dial")
+		dialledBad := make([]string, 0)
+		d.RequestRemote(len(set1))
+		for range connRetries * len(set1) {
+			dialledBad = append(dialledBad, <-ts.dialCh)
 		}
-	}
-	require.Eventually(t, func() bool { return len(d.UnconnectedPeers()) == 0 }, 2*time.Second, 50*time.Millisecond)
-	slices.Sort(dialled)
-	assert.Equal(t, 0, d.PoolCount())
-	assert.Equal(t, 0, len(d.BadPeers()))
-	assert.Equal(t, 0, len(d.GoodPeers()))
-	require.Equal(t, set1, dialled)
-
-	// Registered good addresses should end up in appropriate set.
-	for _, addr := range set1 {
-		d.RegisterGood(&fakeAPeer{
-			addr: addr,
-			peer: addr,
-			version: &payload.Version{
-				Capabilities: capability.Capabilities{{
-					Type: capability.FullNode,
-					Data: &capability.Node{StartHeight: 123},
-				}},
-			},
-		})
-	}
-	gAddrWithCap := d.GoodPeers()
-	gAddrs := make([]string, len(gAddrWithCap))
-	for i, addr := range gAddrWithCap {
-		require.Equal(t, capability.Capabilities{
-			{
-				Type: capability.FullNode,
-				Data: &capability.Node{StartHeight: 123},
-			},
-		}, addr.Capabilities)
-		gAddrs[i] = addr.Address
-	}
-	slices.Sort(gAddrs)
-	assert.Equal(t, 0, d.PoolCount())
-	assert.Equal(t, 0, len(d.UnconnectedPeers()))
-	assert.Equal(t, 0, len(d.BadPeers()))
-	require.Equal(t, set1, gAddrs)
-
-	// Re-adding connected addresses should be no-op.
-	d.BackFill(set1...)
-	assert.Equal(t, 0, len(d.UnconnectedPeers()))
-	assert.Equal(t, 0, len(d.BadPeers()))
-	assert.Equal(t, len(set1), len(d.GoodPeers()))
-	require.Equal(t, 0, d.PoolCount())
-
-	// Unregistering connected should work.
-	for _, addr := range set1 {
-		d.UnregisterConnected(&fakeAPeer{addr: addr, peer: addr}, false)
-	}
-	assert.Equal(t, 2, len(d.UnconnectedPeers())) // They're re-added automatically.
-	assert.Equal(t, 0, len(d.BadPeers()))
-	assert.Equal(t, len(set1), len(d.GoodPeers()))
-	require.Equal(t, 2, d.PoolCount())
-
-	// Now make Dial() fail and wait to see addresses in the bad list.
-	ts.retFalse.Store(1)
-	assert.Equal(t, len(set1), d.PoolCount())
-	set1D := d.UnconnectedPeers()
-	slices.Sort(set1D)
-	assert.Equal(t, 0, len(d.BadPeers()))
-	require.Equal(t, set1, set1D)
-
-	dialledBad := make([]string, 0)
-	d.RequestRemote(len(set1))
-	for i := range connRetries {
-		for j := range set1 {
-			select {
-			case a := <-ts.dialCh:
-				dialledBad = append(dialledBad, a)
-			case <-time.After(time.Second):
-				t.Fatalf("timeout expecting for transport dial; i: %d, j: %d", i, j)
+		// Let the dialers register the last failures and sleep out their
+		// post-failure delay, so every bubble goroutine can exit.
+		time.Sleep(dialTimeout)
+		synctest.Wait()
+		assert.Equal(t, 0, d.PoolCount())
+		slices.Sort(dialledBad)
+		for i := range set1 {
+			for j := range connRetries {
+				assert.Equal(t, set1[i], dialledBad[i*connRetries+j])
 			}
 		}
-	}
-	require.Eventually(t, func() bool { return d.PoolCount() == 0 }, 2*time.Second, 50*time.Millisecond)
-	slices.Sort(dialledBad)
-	for i := range set1 {
-		for j := range connRetries {
-			assert.Equal(t, set1[i], dialledBad[i*connRetries+j])
-		}
-	}
-	require.Eventually(t, func() bool { return len(d.BadPeers()) == len(set1) }, 2*time.Second, 50*time.Millisecond)
-	assert.Equal(t, 0, len(d.GoodPeers()))
-	assert.Equal(t, 0, len(d.UnconnectedPeers()))
+		assert.Equal(t, len(set1), len(d.BadPeers()))
+		assert.Equal(t, 0, len(d.GoodPeers()))
+		assert.Equal(t, 0, len(d.UnconnectedPeers()))
 
-	// Re-adding bad addresses is a no-op.
-	d.BackFill(set1...)
-	assert.Equal(t, 0, len(d.UnconnectedPeers()))
-	assert.Equal(t, len(set1), len(d.BadPeers()))
-	assert.Equal(t, 0, len(d.GoodPeers()))
-	require.Equal(t, 0, d.PoolCount())
+		// Re-adding bad addresses is a no-op.
+		d.BackFill(set1...)
+		assert.Equal(t, 0, len(d.UnconnectedPeers()))
+		assert.Equal(t, len(set1), len(d.BadPeers()))
+		assert.Equal(t, 0, len(d.GoodPeers()))
+		require.Equal(t, 0, d.PoolCount())
+
+	})
 }
 
 func TestSeedDiscovery(t *testing.T) {
-	var seeds = []string{"1.1.1.1:10333", "2.2.2.2:10333"}
-	ts := &fakeTransp{}
-	ts.dialCh = make(chan string)
-	ts.retFalse.Store(1) // Fail all dial requests.
-	slices.Sort(seeds)
+	synctest.Test(t, func(t *testing.T) {
+		var seeds = []string{"1.1.1.1:10333", "2.2.2.2:10333"}
+		ts := &fakeTransp{}
+		ts.dialCh = make(chan string)
+		ts.retFalse.Store(1) // Fail all dial requests.
+		slices.Sort(seeds)
 
-	d := NewDefaultDiscovery(seeds, time.Second/10, ts)
-	tryMaxWait = 1 // Don't waste time.
+		const dialTimeout = time.Second / 10
+		d := NewDefaultDiscovery(seeds, dialTimeout, ts)
 
-	d.RequestRemote(len(seeds))
-	for range connRetries * 2 {
-		for range seeds {
+		d.RequestRemote(len(seeds))
+		for range connRetries * 2 * len(seeds) {
+			<-ts.dialCh
+		}
+
+		// Let the dialers succeed so they exit and the bubble can end. A
+		// dialer that already read retFalse == 1 may fail and retry once
+		// more, so drain until a pass finds nothing left waiting.
+		ts.retFalse.Store(0)
+		for {
+			time.Sleep(dialTimeout + tryMaxWait)
+			synctest.Wait()
 			select {
 			case <-ts.dialCh:
-			case <-time.After(time.Second):
-				t.Fatalf("timeout expecting for transport dial")
+			default:
+				return
 			}
 		}
-	}
+	})
 }
