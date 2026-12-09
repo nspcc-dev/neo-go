@@ -99,7 +99,12 @@ type Context struct {
 	GetRandomCounter uint32
 	signers          []transaction.Signer
 	SaveInvocations  bool
+	// syscallHF caches hardfork states used by SYSCALL handling, the state
+	// can't change during the context lifetime.
+	syscallHF [hfCacheSize]uint8
 }
+
+const hfCacheSize = 32
 
 // NewContext returns new interop context. It expects baseExecFee and
 // baseStorageFee to be represented in picoGAS units.
@@ -509,7 +514,7 @@ func (ic *Context) GetFunction(id uint32) *Function {
 	n, ok := slices.BinarySearchFunc(ic.Functions, Function{}, func(a, _ Function) int {
 		return cmp.Compare(a.ID, id)
 	})
-	if !ok || (ic.Functions[n].ActiveFrom != config.HFDefault && !ic.IsHardforkEnabled(ic.Functions[n].ActiveFrom)) {
+	if !ok || (ic.Functions[n].ActiveFrom != config.HFDefault && !ic.isSyscallHFEnabled(ic.Functions[n].ActiveFrom)) {
 		return nil
 	}
 	return &ic.Functions[n]
@@ -533,6 +538,26 @@ func (ic *Context) LoadToken(id int32) error {
 	return ic.loadToken(ic, id)
 }
 
+// isSyscallHFEnabled is a cached version of IsHardforkEnabled.
+func (ic *Context) isSyscallHFEnabled(hf config.Hardfork) bool {
+	if int(hf) >= hfCacheSize {
+		return ic.IsHardforkEnabled(hf)
+	}
+	switch ic.syscallHF[hf] {
+	case 1:
+		return false
+	case 2:
+		return true
+	}
+	enabled := ic.IsHardforkEnabled(hf)
+	if enabled {
+		ic.syscallHF[hf] = 2
+	} else {
+		ic.syscallHF[hf] = 1
+	}
+	return enabled
+}
+
 // SyscallHandler handles syscall with id.
 func (ic *Context) SyscallHandler(_ *vm.VM, id uint32) error {
 	f := ic.GetFunction(id)
@@ -544,7 +569,7 @@ func (ic *Context) SyscallHandler(_ *vm.VM, id uint32) error {
 		return fmt.Errorf("missing call flags: %05b vs %05b", cf, f.RequiredFlags)
 	}
 	for _, p := range f.Prices {
-		if p.Hardfork == config.HFDefault || ic.IsHardforkEnabled(p.Hardfork) {
+		if p.Hardfork == config.HFDefault || ic.isSyscallHFEnabled(p.Hardfork) {
 			if err := ic.VM.AddFemtoGas(p.Price * ic.BaseExecFee()); err != nil {
 				return err
 			}
