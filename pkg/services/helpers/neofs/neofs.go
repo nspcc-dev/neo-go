@@ -225,7 +225,7 @@ func GetClient(ctx context.Context, addr string, timeout time.Duration) (*client
 		defer cancel()
 		prmInit.SetStreamTimeout(timeout)
 	}
-	c, err := client.New(client.PrmInit{})
+	c, err := client.New(prmInit)
 	if err != nil {
 		return nil, fmt.Errorf("can't create NeoFS client: %w", err)
 	}
