@@ -3382,11 +3382,14 @@ func escapeForLog(in string) string {
 }
 
 // Addresses returns the list of addresses RPC server is listening to in the form of
-// address:port.
+// address:port. Plain HTTP addresses go first, followed by TLS ones (if enabled).
 func (s *Server) Addresses() []string {
-	res := make([]string, len(s.http))
-	for i, srv := range s.http {
-		res[i] = srv.Addr
+	res := make([]string, 0, len(s.http)+len(s.https))
+	for _, srv := range s.http {
+		res = append(res, srv.Addr)
+	}
+	for _, srv := range s.https {
+		res = append(res, srv.Addr)
 	}
 	return res
 }
