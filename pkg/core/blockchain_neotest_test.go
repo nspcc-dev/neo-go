@@ -2353,7 +2353,7 @@ func TestBlockchain_VerifyTx(t *testing.T) {
 				t.Run("attribute on-chain conflict", func(t *testing.T) {
 					tx := neoValidatorsInvoker.Invoke(t, stackitem.NewBool(true), "transfer", neoOwner, neoOwner, 1, nil)
 					txConflict := getConflictsTx(e, tx)
-					require.Error(t, bc.VerifyTx(txConflict))
+					require.ErrorIs(t, bc.VerifyTx(txConflict), core.ErrInvalidAttribute)
 				})
 				t.Run("positive", func(t *testing.T) {
 					tx := getConflictsTx(e, random.Uint256())
@@ -2607,10 +2607,10 @@ func TestBlockchain_VerifyTx(t *testing.T) {
 		})
 	})
 	t.Run("Partially-filled transaction", func(t *testing.T) {
-		getPartiallyFilledTx := func(nvb uint32, validUntil uint32) *transaction.Transaction {
+		getPartiallyFilledTx := func(nvb uint32, validUntil uint32, attrs ...transaction.Attribute) *transaction.Transaction {
 			tx := newTestTx(t, bc, h, testScript)
 			tx.ValidUntilBlock = validUntil
-			tx.Attributes = []transaction.Attribute{
+			tx.Attributes = append([]transaction.Attribute{
 				{
 					Type:  transaction.NotValidBeforeT,
 					Value: &transaction.NotValidBefore{Height: nvb},
@@ -2619,7 +2619,7 @@ func TestBlockchain_VerifyTx(t *testing.T) {
 					Type:  transaction.NotaryAssistedT,
 					Value: &transaction.NotaryAssisted{NKeys: 0},
 				},
-			}
+			}, attrs...)
 			tx.Signers = []transaction.Signer{
 				{
 					Account: notaryHash,
@@ -2693,6 +2693,13 @@ func TestBlockchain_VerifyTx(t *testing.T) {
 			require.NoError(t, err)
 			tx := getPartiallyFilledTx(bc.BlockHeight(), bc.BlockHeight()+maxNVB+1)
 			require.ErrorIs(t, bc.PoolTxWithData(tx, 5, mp, bc, verificationF), core.ErrInvalidAttribute)
+		})
+		t.Run("main transaction is already on chain", func(t *testing.T) {
+			tx := getPartiallyFilledTx(bc.BlockHeight(), bc.BlockHeight()+1, transaction.Attribute{
+				Type:  transaction.ConflictsT,
+				Value: &transaction.Conflicts{Hash: txs[0].Hash()},
+			})
+			require.ErrorIs(t, bc.PoolTxWithData(tx, 5, mp, bc, verificationF), core.ErrAlreadyExists)
 		})
 		t.Run("good", func(t *testing.T) {
 			tx := getPartiallyFilledTx(bc.BlockHeight(), bc.BlockHeight()+1)
