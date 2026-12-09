@@ -28,6 +28,7 @@ import (
 	"github.com/nspcc-dev/neo-go/pkg/smartcontract/callflag"
 	"github.com/nspcc-dev/neo-go/pkg/smartcontract/manifest"
 	"github.com/nspcc-dev/neo-go/pkg/util"
+	"github.com/nspcc-dev/neo-go/pkg/vm"
 	"github.com/nspcc-dev/neo-go/pkg/vm/emit"
 	"github.com/nspcc-dev/neo-go/pkg/vm/stackitem"
 )
@@ -198,7 +199,7 @@ func NewNEO(cfg config.ProtocolConfiguration, gas IGAS) *NEO {
 	desc := NewDescriptor("unclaimedGas", smartcontract.IntegerType,
 		manifest.NewParameter("account", smartcontract.Hash160Type),
 		manifest.NewParameter("end", smartcontract.IntegerType))
-	md := NewMethodAndPrice(n.unclaimedGas, 1<<17, callflag.ReadStates)
+	md := NewMethodAndPrice(n.unclaimedGas, (1<<17)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("registerCandidate", smartcontract.BoolType,
@@ -211,74 +212,74 @@ func NewNEO(cfg config.ProtocolConfiguration, gas IGAS) *NEO {
 
 	desc = NewDescriptor("unregisterCandidate", smartcontract.BoolType,
 		manifest.NewParameter("pubkey", smartcontract.PublicKeyType))
-	md = NewMethodAndPrice(n.unregisterCandidate, 1<<16, callflag.States, config.HFDefault, config.HFEchidna)
+	md = NewMethodAndPrice(n.unregisterCandidate, (1<<16)*vm.OpcodePriceMultiplier, callflag.States, config.HFDefault, config.HFEchidna)
 	n.AddMethod(md, desc)
 
-	md = NewMethodAndPrice(n.unregisterCandidate, 1<<16, callflag.States|callflag.AllowNotify, config.HFEchidna)
+	md = NewMethodAndPrice(n.unregisterCandidate, (1<<16)*vm.OpcodePriceMultiplier, callflag.States|callflag.AllowNotify, config.HFEchidna)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("onNEP17Payment", smartcontract.VoidType,
 		manifest.NewParameter("from", smartcontract.Hash160Type),
 		manifest.NewParameter("amount", smartcontract.IntegerType),
 		manifest.NewParameter("data", smartcontract.AnyType))
-	md = NewMethodAndPrice(n.onNEP17Payment, 1<<15, callflag.States|callflag.AllowNotify, config.HFEchidna)
+	md = NewMethodAndPrice(n.onNEP17Payment, (1<<15)*vm.OpcodePriceMultiplier, callflag.States|callflag.AllowNotify, config.HFEchidna)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("vote", smartcontract.BoolType,
 		manifest.NewParameter("account", smartcontract.Hash160Type),
 		manifest.NewParameter("voteTo", smartcontract.PublicKeyType))
-	md = NewMethodAndPriceDeferrable(n.voteDeferrable, 1<<16, callflag.States, config.HFDefault, config.HFEchidna)
+	md = NewMethodAndPriceDeferrable(n.voteDeferrable, (1<<16)*vm.OpcodePriceMultiplier, callflag.States, config.HFDefault, config.HFEchidna)
 	n.AddMethod(md, desc)
 
-	md = NewMethodAndPriceDeferrable(n.voteDeferrable, 1<<16, callflag.States|callflag.AllowNotify, config.HFEchidna)
+	md = NewMethodAndPriceDeferrable(n.voteDeferrable, (1<<16)*vm.OpcodePriceMultiplier, callflag.States|callflag.AllowNotify, config.HFEchidna)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("getCandidates", smartcontract.ArrayType)
-	md = NewMethodAndPrice(n.getCandidatesCall, 1<<22, callflag.ReadStates)
+	md = NewMethodAndPrice(n.getCandidatesCall, (1<<22)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("getAllCandidates", smartcontract.InteropInterfaceType)
-	md = NewMethodAndPrice(n.getAllCandidatesCall, 1<<22, callflag.ReadStates)
+	md = NewMethodAndPrice(n.getAllCandidatesCall, (1<<22)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("getCandidateVote", smartcontract.IntegerType,
 		manifest.NewParameter("pubKey", smartcontract.PublicKeyType))
-	md = NewMethodAndPrice(n.getCandidateVoteCall, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(n.getCandidateVoteCall, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("getAccountState", smartcontract.ArrayType,
 		manifest.NewParameter("account", smartcontract.Hash160Type))
-	md = NewMethodAndPrice(n.getAccountState, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(n.getAccountState, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("getCommittee", smartcontract.ArrayType)
-	md = NewMethodAndPrice(n.getCommittee, 1<<16, callflag.ReadStates)
+	md = NewMethodAndPrice(n.getCommittee, (1<<16)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("getCommitteeAddress", smartcontract.Hash160Type)
-	md = NewMethodAndPrice(n.getCommitteeAddress, 1<<16, callflag.ReadStates, config.HFCockatrice)
+	md = NewMethodAndPrice(n.getCommitteeAddress, (1<<16)*vm.OpcodePriceMultiplier, callflag.ReadStates, config.HFCockatrice)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("getNextBlockValidators", smartcontract.ArrayType)
-	md = NewMethodAndPrice(n.getNextBlockValidators, 1<<16, callflag.ReadStates)
+	md = NewMethodAndPrice(n.getNextBlockValidators, (1<<16)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("getGasPerBlock", smartcontract.IntegerType)
-	md = NewMethodAndPrice(n.getGASPerBlock, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(n.getGASPerBlock, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("setGasPerBlock", smartcontract.VoidType,
 		manifest.NewParameter("gasPerBlock", smartcontract.IntegerType))
-	md = NewMethodAndPrice(n.setGASPerBlock, 1<<15, callflag.States)
+	md = NewMethodAndPrice(n.setGASPerBlock, (1<<15)*vm.OpcodePriceMultiplier, callflag.States)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("getRegisterPrice", smartcontract.IntegerType)
-	md = NewMethodAndPrice(n.getRegisterPrice, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(n.getRegisterPrice, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("setRegisterPrice", smartcontract.VoidType,
 		manifest.NewParameter("registerPrice", smartcontract.IntegerType))
-	md = NewMethodAndPrice(n.setRegisterPrice, 1<<15, callflag.States)
+	md = NewMethodAndPrice(n.setRegisterPrice, (1<<15)*vm.OpcodePriceMultiplier, callflag.States)
 	n.AddMethod(md, desc)
 
 	eDesc := NewEventDescriptor("CandidateStateChanged",

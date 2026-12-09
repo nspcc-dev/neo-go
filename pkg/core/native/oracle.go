@@ -140,7 +140,7 @@ func newOracle() *Oracle {
 	o.AddMethod(md, desc)
 
 	desc = NewDescriptor("verify", smartcontract.BoolType)
-	md = NewMethodAndPrice(o.verify, 1<<15, callflag.NoneFlag)
+	md = NewMethodAndPrice(o.verify, (1<<15)*vm.OpcodePriceMultiplier, callflag.NoneFlag)
 	o.AddMethod(md, desc)
 
 	eDesc := NewEventDescriptor("OracleRequest", manifest.NewParameter("Id", smartcontract.IntegerType),
@@ -156,12 +156,12 @@ func newOracle() *Oracle {
 	o.AddEvent(eMD)
 
 	desc = NewDescriptor("getPrice", smartcontract.IntegerType)
-	md = NewMethodAndPrice(o.getPrice, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(o.getPrice, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	o.AddMethod(md, desc)
 
 	desc = NewDescriptor("setPrice", smartcontract.VoidType,
 		manifest.NewParameter("price", smartcontract.IntegerType))
-	md = NewMethodAndPrice(o.setPrice, 1<<15, callflag.States)
+	md = NewMethodAndPrice(o.setPrice, (1<<15)*vm.OpcodePriceMultiplier, callflag.States)
 	o.AddMethod(md, desc)
 
 	return o

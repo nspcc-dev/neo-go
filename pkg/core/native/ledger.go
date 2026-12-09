@@ -14,6 +14,7 @@ import (
 	"github.com/nspcc-dev/neo-go/pkg/smartcontract/callflag"
 	"github.com/nspcc-dev/neo-go/pkg/smartcontract/manifest"
 	"github.com/nspcc-dev/neo-go/pkg/util"
+	"github.com/nspcc-dev/neo-go/pkg/vm"
 	"github.com/nspcc-dev/neo-go/pkg/vm/stackitem"
 	"github.com/nspcc-dev/neo-go/pkg/vm/vmstate"
 )
@@ -34,42 +35,42 @@ func NewLedger() *Ledger {
 	defer l.BuildHFSpecificMD(l.ActiveIn())
 
 	desc := NewDescriptor("currentHash", smartcontract.Hash256Type)
-	md := NewMethodAndPrice(l.currentHash, 1<<15, callflag.ReadStates)
+	md := NewMethodAndPrice(l.currentHash, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	l.AddMethod(md, desc)
 
 	desc = NewDescriptor("currentIndex", smartcontract.IntegerType)
-	md = NewMethodAndPrice(l.currentIndex, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(l.currentIndex, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	l.AddMethod(md, desc)
 
 	desc = NewDescriptor("getBlock", smartcontract.ArrayType,
 		manifest.NewParameter("indexOrHash", smartcontract.ByteArrayType))
-	md = NewMethodAndPrice(l.getBlock, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(l.getBlock, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	l.AddMethod(md, desc)
 
 	desc = NewDescriptor("getTransaction", smartcontract.ArrayType,
 		manifest.NewParameter("hash", smartcontract.Hash256Type))
-	md = NewMethodAndPrice(l.getTransaction, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(l.getTransaction, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	l.AddMethod(md, desc)
 
 	desc = NewDescriptor("getTransactionHeight", smartcontract.IntegerType,
 		manifest.NewParameter("hash", smartcontract.Hash256Type))
-	md = NewMethodAndPrice(l.getTransactionHeight, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(l.getTransactionHeight, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	l.AddMethod(md, desc)
 
 	desc = NewDescriptor("getTransactionFromBlock", smartcontract.ArrayType,
 		manifest.NewParameter("blockIndexOrHash", smartcontract.ByteArrayType),
 		manifest.NewParameter("txIndex", smartcontract.IntegerType))
-	md = NewMethodAndPrice(l.getTransactionFromBlock, 1<<16, callflag.ReadStates)
+	md = NewMethodAndPrice(l.getTransactionFromBlock, (1<<16)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	l.AddMethod(md, desc)
 
 	desc = NewDescriptor("getTransactionSigners", smartcontract.ArrayType,
 		manifest.NewParameter("hash", smartcontract.Hash256Type))
-	md = NewMethodAndPrice(l.getTransactionSigners, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(l.getTransactionSigners, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	l.AddMethod(md, desc)
 
 	desc = NewDescriptor("getTransactionVMState", smartcontract.IntegerType,
 		manifest.NewParameter("hash", smartcontract.Hash256Type))
-	md = NewMethodAndPrice(l.getTransactionVMState, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(l.getTransactionVMState, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	l.AddMethod(md, desc)
 
 	return l

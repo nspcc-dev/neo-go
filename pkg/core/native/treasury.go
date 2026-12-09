@@ -9,6 +9,7 @@ import (
 	"github.com/nspcc-dev/neo-go/pkg/smartcontract"
 	"github.com/nspcc-dev/neo-go/pkg/smartcontract/callflag"
 	"github.com/nspcc-dev/neo-go/pkg/smartcontract/manifest"
+	"github.com/nspcc-dev/neo-go/pkg/vm"
 	"github.com/nspcc-dev/neo-go/pkg/vm/stackitem"
 )
 
@@ -29,7 +30,7 @@ func newTreasury() *Treasury {
 	defer t.BuildHFSpecificMD(t.ActiveIn())
 
 	desc := NewDescriptor("verify", smartcontract.BoolType)
-	md := NewMethodAndPrice(t.verify, 1<<5, callflag.ReadStates)
+	md := NewMethodAndPrice(t.verify, (1<<5)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	t.AddMethod(md, desc)
 
 	desc = NewDescriptor("onNEP11Payment", smartcontract.VoidType,
@@ -37,20 +38,20 @@ func newTreasury() *Treasury {
 		manifest.NewParameter("amount", smartcontract.IntegerType),
 		manifest.NewParameter("tokenId", smartcontract.ByteArrayType),
 		manifest.NewParameter("data", smartcontract.AnyType))
-	md = NewMethodAndPrice(t.onNEP11PaymentV0, 1<<5, callflag.NoneFlag, config.HFDefault, config.HFHuyao)
+	md = NewMethodAndPrice(t.onNEP11PaymentV0, (1<<5)*vm.OpcodePriceMultiplier, callflag.NoneFlag, config.HFDefault, config.HFHuyao)
 	t.AddMethod(md, desc)
 
-	md = NewMethodAndPrice(t.onNEP11PaymentV1, 1<<5, callflag.NoneFlag, config.HFHuyao)
+	md = NewMethodAndPrice(t.onNEP11PaymentV1, (1<<5)*vm.OpcodePriceMultiplier, callflag.NoneFlag, config.HFHuyao)
 	t.AddMethod(md, desc)
 
 	desc = NewDescriptor("onNEP17Payment", smartcontract.VoidType,
 		manifest.NewParameter("from", smartcontract.Hash160Type),
 		manifest.NewParameter("amount", smartcontract.IntegerType),
 		manifest.NewParameter("data", smartcontract.AnyType))
-	md = NewMethodAndPrice(t.onNEP17PaymentV0, 1<<5, callflag.NoneFlag, config.HFDefault, config.HFHuyao)
+	md = NewMethodAndPrice(t.onNEP17PaymentV0, (1<<5)*vm.OpcodePriceMultiplier, callflag.NoneFlag, config.HFDefault, config.HFHuyao)
 	t.AddMethod(md, desc)
 
-	md = NewMethodAndPrice(t.onNEP17PaymentV1, 1<<5, callflag.NoneFlag, config.HFHuyao)
+	md = NewMethodAndPrice(t.onNEP17PaymentV1, (1<<5)*vm.OpcodePriceMultiplier, callflag.NoneFlag, config.HFHuyao)
 	t.AddMethod(md, desc)
 
 	return t

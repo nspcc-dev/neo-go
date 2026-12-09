@@ -20,6 +20,7 @@ import (
 	"github.com/nspcc-dev/neo-go/pkg/smartcontract/callflag"
 	"github.com/nspcc-dev/neo-go/pkg/smartcontract/manifest"
 	"github.com/nspcc-dev/neo-go/pkg/util"
+	"github.com/nspcc-dev/neo-go/pkg/vm"
 	"github.com/nspcc-dev/neo-go/pkg/vm/stackitem"
 )
 
@@ -57,53 +58,53 @@ func NewTempStorage() *TempStorage {
 		manifest.NewParameter("key", smartcontract.ByteArrayType),
 		manifest.NewParameter("value", smartcontract.ByteArrayType),
 		manifest.NewParameter("validTill", smartcontract.IntegerType))
-	md := NewMethodAndPrice(s.put, 1<<15, callflag.WriteStates)
+	md := NewMethodAndPrice(s.put, (1<<15)*vm.OpcodePriceMultiplier, callflag.WriteStates)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("get", smartcontract.ByteArrayType,
 		manifest.NewParameter("key", smartcontract.ByteArrayType))
-	md = NewMethodAndPrice(s.get, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(s.get, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("get", smartcontract.ByteArrayType,
 		manifest.NewParameter("hash", smartcontract.Hash160Type),
 		manifest.NewParameter("key", smartcontract.ByteArrayType))
-	md = NewMethodAndPrice(s.getByHash, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(s.getByHash, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("getExpiration", smartcontract.IntegerType,
 		manifest.NewParameter("key", smartcontract.ByteArrayType))
-	md = NewMethodAndPrice(s.getExpiration, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(s.getExpiration, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("getExpiration", smartcontract.IntegerType,
 		manifest.NewParameter("hash", smartcontract.Hash160Type),
 		manifest.NewParameter("key", smartcontract.ByteArrayType))
-	md = NewMethodAndPrice(s.getExpirationByHash, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(s.getExpirationByHash, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("delete", smartcontract.VoidType,
 		manifest.NewParameter("key", smartcontract.ByteArrayType))
-	md = NewMethodAndPrice(s.delete, 1<<15, callflag.WriteStates)
+	md = NewMethodAndPrice(s.delete, (1<<15)*vm.OpcodePriceMultiplier, callflag.WriteStates)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("find", smartcontract.InteropInterfaceType,
 		manifest.NewParameter("prefix", smartcontract.ByteArrayType),
 		manifest.NewParameter("options", smartcontract.IntegerType))
-	md = NewMethodAndPrice(s.find, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(s.find, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("find", smartcontract.InteropInterfaceType,
 		manifest.NewParameter("hash", smartcontract.Hash160Type),
 		manifest.NewParameter("prefix", smartcontract.ByteArrayType),
 		manifest.NewParameter("options", smartcontract.IntegerType))
-	md = NewMethodAndPrice(s.findByHash, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(s.findByHash, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("renew", smartcontract.VoidType,
 		manifest.NewParameter("key", smartcontract.ByteArrayType),
 		manifest.NewParameter("validTill", smartcontract.IntegerType))
-	md = NewMethodAndPrice(s.renew, 1<<15, callflag.WriteStates)
+	md = NewMethodAndPrice(s.renew, (1<<15)*vm.OpcodePriceMultiplier, callflag.WriteStates)
 	s.AddMethod(md, desc)
 
 	return s

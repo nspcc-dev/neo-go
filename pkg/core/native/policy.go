@@ -170,93 +170,93 @@ func NewPolicy() *Policy {
 	defer p.BuildHFSpecificMD(p.ActiveIn())
 
 	desc := NewDescriptor("getFeePerByte", smartcontract.IntegerType)
-	md := NewMethodAndPrice(p.getFeePerByte, 1<<15, callflag.ReadStates)
+	md := NewMethodAndPrice(p.getFeePerByte, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("isBlocked", smartcontract.BoolType,
 		manifest.NewParameter("account", smartcontract.Hash160Type))
-	md = NewMethodAndPrice(p.isBlocked, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(p.isBlocked, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("getExecFeeFactor", smartcontract.IntegerType)
-	md = NewMethodAndPrice(p.getExecFeeFactor, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(p.getExecFeeFactor, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("setExecFeeFactor", smartcontract.VoidType,
 		manifest.NewParameter("value", smartcontract.IntegerType))
-	md = NewMethodAndPrice(p.setExecFeeFactor, 1<<15, callflag.States)
+	md = NewMethodAndPrice(p.setExecFeeFactor, (1<<15)*vm.OpcodePriceMultiplier, callflag.States)
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("getStoragePrice", smartcontract.IntegerType)
-	md = NewMethodAndPrice(p.getStoragePrice, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(p.getStoragePrice, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("setStoragePrice", smartcontract.VoidType,
 		manifest.NewParameter("value", smartcontract.IntegerType))
-	md = NewMethodAndPrice(p.setStoragePrice, 1<<15, callflag.States)
+	md = NewMethodAndPrice(p.setStoragePrice, (1<<15)*vm.OpcodePriceMultiplier, callflag.States)
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("getAttributeFee", smartcontract.IntegerType,
 		manifest.NewParameter("attributeType", smartcontract.IntegerType))
-	md = NewMethodAndPrice(p.getAttributeFeeV0, 1<<15, callflag.ReadStates, config.HFDefault, transaction.NotaryAssistedActivation)
+	md = NewMethodAndPrice(p.getAttributeFeeV0, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates, config.HFDefault, transaction.NotaryAssistedActivation)
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("getAttributeFee", smartcontract.IntegerType,
 		manifest.NewParameter("attributeType", smartcontract.IntegerType))
-	md = NewMethodAndPrice(p.getAttributeFeeV1, 1<<15, callflag.ReadStates, transaction.NotaryAssistedActivation)
+	md = NewMethodAndPrice(p.getAttributeFeeV1, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates, transaction.NotaryAssistedActivation)
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("setAttributeFee", smartcontract.VoidType,
 		manifest.NewParameter("attributeType", smartcontract.IntegerType),
 		manifest.NewParameter("value", smartcontract.IntegerType))
-	md = NewMethodAndPrice(p.setAttributeFeeV0, 1<<15, callflag.States, config.HFDefault, transaction.NotaryAssistedActivation)
+	md = NewMethodAndPrice(p.setAttributeFeeV0, (1<<15)*vm.OpcodePriceMultiplier, callflag.States, config.HFDefault, transaction.NotaryAssistedActivation)
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("setAttributeFee", smartcontract.VoidType,
 		manifest.NewParameter("attributeType", smartcontract.IntegerType),
 		manifest.NewParameter("value", smartcontract.IntegerType))
-	md = NewMethodAndPrice(p.setAttributeFeeV1, 1<<15, callflag.States, transaction.NotaryAssistedActivation)
+	md = NewMethodAndPrice(p.setAttributeFeeV1, (1<<15)*vm.OpcodePriceMultiplier, callflag.States, transaction.NotaryAssistedActivation)
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("setFeePerByte", smartcontract.VoidType,
 		manifest.NewParameter("value", smartcontract.IntegerType))
-	md = NewMethodAndPrice(p.setFeePerByte, 1<<15, callflag.States)
+	md = NewMethodAndPrice(p.setFeePerByte, (1<<15)*vm.OpcodePriceMultiplier, callflag.States)
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("blockAccount", smartcontract.BoolType,
 		manifest.NewParameter("account", smartcontract.Hash160Type))
-	md = NewMethodAndPriceDeferrable(p.blockAccountDeferrable, 1<<15, callflag.States, config.HFDefault, config.HFFaun)
+	md = NewMethodAndPriceDeferrable(p.blockAccountDeferrable, (1<<15)*vm.OpcodePriceMultiplier, callflag.States, config.HFDefault, config.HFFaun)
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("blockAccount", smartcontract.BoolType,
 		manifest.NewParameter("account", smartcontract.Hash160Type))
-	md = NewMethodAndPriceDeferrable(p.blockAccountDeferrable, 1<<15, callflag.States|callflag.AllowNotify, config.HFFaun)
+	md = NewMethodAndPriceDeferrable(p.blockAccountDeferrable, (1<<15)*vm.OpcodePriceMultiplier, callflag.States|callflag.AllowNotify, config.HFFaun)
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("unblockAccount", smartcontract.BoolType,
 		manifest.NewParameter("account", smartcontract.Hash160Type))
-	md = NewMethodAndPrice(p.unblockAccountV0, 1<<15, callflag.States, config.HFDefault, config.HFIara)
+	md = NewMethodAndPrice(p.unblockAccountV0, (1<<15)*vm.OpcodePriceMultiplier, callflag.States, config.HFDefault, config.HFIara)
 	p.AddMethod(md, desc)
 
-	md = NewMethodAndPrice(p.unblockAccountV1, 1<<15, callflag.States|callflag.AllowNotify, config.HFIara)
+	md = NewMethodAndPrice(p.unblockAccountV1, (1<<15)*vm.OpcodePriceMultiplier, callflag.States|callflag.AllowNotify, config.HFIara)
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("getMaxValidUntilBlockIncrement", smartcontract.IntegerType)
-	md = NewMethodAndPrice(p.getMaxValidUntilBlockIncrement, 1<<15, callflag.ReadStates, config.HFEchidna)
+	md = NewMethodAndPrice(p.getMaxValidUntilBlockIncrement, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates, config.HFEchidna)
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("setMaxValidUntilBlockIncrement", smartcontract.VoidType,
 		manifest.NewParameter("value", smartcontract.IntegerType))
-	md = NewMethodAndPrice(p.setMaxValidUntilBlockIncrement, 1<<15, callflag.States, config.HFEchidna)
+	md = NewMethodAndPrice(p.setMaxValidUntilBlockIncrement, (1<<15)*vm.OpcodePriceMultiplier, callflag.States, config.HFEchidna)
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("getMillisecondsPerBlock", smartcontract.IntegerType)
-	md = NewMethodAndPrice(p.getMillisecondsPerBlock, 1<<15, callflag.ReadStates, config.HFEchidna)
+	md = NewMethodAndPrice(p.getMillisecondsPerBlock, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates, config.HFEchidna)
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("setMillisecondsPerBlock", smartcontract.VoidType,
 		manifest.NewParameter("value", smartcontract.IntegerType))
-	md = NewMethodAndPrice(p.setMillisecondsPerBlock, 1<<15, callflag.States|callflag.AllowNotify, config.HFEchidna)
+	md = NewMethodAndPrice(p.setMillisecondsPerBlock, (1<<15)*vm.OpcodePriceMultiplier, callflag.States|callflag.AllowNotify, config.HFEchidna)
 	p.AddMethod(md, desc)
 
 	eDesc := NewEventDescriptor("MillisecondsPerBlockChanged",
@@ -267,20 +267,20 @@ func NewPolicy() *Policy {
 	p.AddEvent(eMD)
 
 	desc = NewDescriptor("getMaxTraceableBlocks", smartcontract.IntegerType)
-	md = NewMethodAndPrice(p.getMaxTraceableBlocks, 1<<15, callflag.ReadStates, config.HFEchidna)
+	md = NewMethodAndPrice(p.getMaxTraceableBlocks, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates, config.HFEchidna)
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("setMaxTraceableBlocks", smartcontract.VoidType,
 		manifest.NewParameter("value", smartcontract.IntegerType))
-	md = NewMethodAndPrice(p.setMaxTraceableBlocks, 1<<15, callflag.States, config.HFEchidna)
+	md = NewMethodAndPrice(p.setMaxTraceableBlocks, (1<<15)*vm.OpcodePriceMultiplier, callflag.States, config.HFEchidna)
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("getBlockedAccounts", smartcontract.InteropInterfaceType)
-	md = NewMethodAndPrice(p.getBlockedAccounts, 1<<15, callflag.ReadStates, config.HFFaun)
+	md = NewMethodAndPrice(p.getBlockedAccounts, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates, config.HFFaun)
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("getExecPicoFeeFactor", smartcontract.IntegerType)
-	md = NewMethodAndPrice(p.getExecPicoFeeFactor, 1<<15, callflag.ReadStates, config.HFFaun)
+	md = NewMethodAndPrice(p.getExecPicoFeeFactor, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates, config.HFFaun)
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("setWhitelistFeeContract", smartcontract.VoidType,
@@ -288,24 +288,24 @@ func NewPolicy() *Policy {
 		manifest.NewParameter("method", smartcontract.StringType),
 		manifest.NewParameter("argCount", smartcontract.IntegerType),
 		manifest.NewParameter("fixedFee", smartcontract.IntegerType))
-	md = NewMethodAndPrice(p.setWhitelistFeeContract, 1<<15, callflag.States|callflag.AllowNotify, config.HFFaun)
+	md = NewMethodAndPrice(p.setWhitelistFeeContract, (1<<15)*vm.OpcodePriceMultiplier, callflag.States|callflag.AllowNotify, config.HFFaun)
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("removeWhitelistFeeContract", smartcontract.VoidType,
 		manifest.NewParameter("contractHash", smartcontract.Hash160Type),
 		manifest.NewParameter("method", smartcontract.StringType),
 		manifest.NewParameter("argCount", smartcontract.IntegerType))
-	md = NewMethodAndPrice(p.removeWhitelistFeeContract, 1<<15, callflag.States|callflag.AllowNotify, config.HFFaun)
+	md = NewMethodAndPrice(p.removeWhitelistFeeContract, (1<<15)*vm.OpcodePriceMultiplier, callflag.States|callflag.AllowNotify, config.HFFaun)
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("getWhitelistFeeContracts", smartcontract.InteropInterfaceType)
-	md = NewMethodAndPrice(p.getWhitelistFeeContracts, 1<<15, callflag.ReadStates, config.HFFaun)
+	md = NewMethodAndPrice(p.getWhitelistFeeContracts, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates, config.HFFaun)
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("recoverFund", smartcontract.BoolType,
 		manifest.NewParameter("account", smartcontract.Hash160Type),
 		manifest.NewParameter("token", smartcontract.Hash160Type))
-	md = NewMethodAndPriceDeferrable(p.recoverFundDeferrable, 1<<15, callflag.All, config.HFFaun)
+	md = NewMethodAndPriceDeferrable(p.recoverFundDeferrable, (1<<15)*vm.OpcodePriceMultiplier, callflag.All, config.HFFaun)
 	p.AddMethod(md, desc)
 
 	eDesc = NewEventDescriptor("WhitelistFeeChanged",
@@ -324,23 +324,23 @@ func NewPolicy() *Policy {
 	p.AddEvent(eMD)
 
 	desc = NewDescriptor("getTemporaryStorageMaxTTL", smartcontract.IntegerType)
-	md = NewMethodAndPrice(p.getTempStorageMaxTTL, 1<<15, callflag.ReadStates, config.HFHuyao)
+	md = NewMethodAndPrice(p.getTempStorageMaxTTL, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates, config.HFHuyao)
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("setTemporaryStorageMaxTTL", smartcontract.VoidType,
 		manifest.NewParameter("value", smartcontract.IntegerType))
-	md = NewMethodAndPrice(p.setTempStorageMaxTTL, 1<<15, callflag.States, config.HFHuyao)
+	md = NewMethodAndPrice(p.setTempStorageMaxTTL, (1<<15)*vm.OpcodePriceMultiplier, callflag.States, config.HFHuyao)
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("activateHardfork", smartcontract.VoidType,
 		manifest.NewParameter("hardfork", smartcontract.StringType),
 		manifest.NewParameter("activationDelay", smartcontract.IntegerType))
-	md = NewMethodAndPrice(p.activateHardfork, 1<<15, callflag.States|callflag.AllowNotify, config.HFHuyao)
+	md = NewMethodAndPrice(p.activateHardfork, (1<<15)*vm.OpcodePriceMultiplier, callflag.States|callflag.AllowNotify, config.HFHuyao)
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("getHardforkActivationHeight", smartcontract.IntegerType,
 		manifest.NewParameter("hardfork", smartcontract.StringType))
-	md = NewMethodAndPrice(p.getHardforkActivationHeight, 1<<15, callflag.ReadStates, config.HFHuyao)
+	md = NewMethodAndPrice(p.getHardforkActivationHeight, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates, config.HFHuyao)
 	p.AddMethod(md, desc)
 
 	eDesc = NewEventDescriptor("HardforkActivationScheduled",

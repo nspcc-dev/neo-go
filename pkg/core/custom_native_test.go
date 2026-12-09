@@ -19,6 +19,7 @@ import (
 	"github.com/nspcc-dev/neo-go/pkg/smartcontract/callflag"
 	"github.com/nspcc-dev/neo-go/pkg/smartcontract/manifest"
 	"github.com/nspcc-dev/neo-go/pkg/util"
+	"github.com/nspcc-dev/neo-go/pkg/vm"
 	"github.com/nspcc-dev/neo-go/pkg/vm/stackitem"
 )
 
@@ -66,7 +67,7 @@ func newGAS() *gas {
 
 	desc := native.NewDescriptor("getInt", smartcontract.IntegerType,
 		manifest.NewParameter("someBoolParam", smartcontract.BoolType))
-	md := native.NewMethodAndPrice(g.getInt, 1<<10, callflag.ReadStates)
+	md := native.NewMethodAndPrice(g.getInt, (1<<10)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	g.AddMethod(md, desc)
 
 	eDesc := native.NewEventDescriptor("MyPrettyEvent",
@@ -119,7 +120,7 @@ func newNEO(validator *keys.PublicKey) *neo {
 	n.ContractMD = *interop.NewContractMD(nativenames.Neo, nativeids.NeoToken)
 
 	desc := native.NewDescriptor("getBool", smartcontract.BoolType)
-	md := native.NewMethodAndPrice(n.getBool, 1<<10, callflag.ReadStates)
+	md := native.NewMethodAndPrice(n.getBool, (1<<10)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	n.AddMethod(md, desc)
 
 	return n
@@ -182,7 +183,7 @@ func newPolicy() *policy {
 	// Methods that are required for inter-contract interaction should follow below. It's
 	// not obligatory to include all native.IPolicy methods to the contract manifest.
 	desc := native.NewDescriptor("getTimePerBlock", smartcontract.IntegerType)
-	md := native.NewMethodAndPrice(p.getTimePerBlock, 1<<10, callflag.ReadStates)
+	md := native.NewMethodAndPrice(p.getTimePerBlock, (1<<10)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	p.AddMethod(md, desc)
 
 	return p

@@ -88,43 +88,43 @@ func NewNotary() *Notary {
 		manifest.NewParameter("from", smartcontract.Hash160Type),
 		manifest.NewParameter("amount", smartcontract.IntegerType),
 		manifest.NewParameter("data", smartcontract.AnyType))
-	md := NewMethodAndPrice(n.onPayment, 1<<15, callflag.States)
+	md := NewMethodAndPrice(n.onPayment, (1<<15)*vm.OpcodePriceMultiplier, callflag.States)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("lockDepositUntil", smartcontract.BoolType,
 		manifest.NewParameter("account", smartcontract.Hash160Type),
 		manifest.NewParameter("till", smartcontract.IntegerType))
-	md = NewMethodAndPrice(n.lockDepositUntil, 1<<15, callflag.States)
+	md = NewMethodAndPrice(n.lockDepositUntil, (1<<15)*vm.OpcodePriceMultiplier, callflag.States)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("withdraw", smartcontract.BoolType,
 		manifest.NewParameter("from", smartcontract.Hash160Type),
 		manifest.NewParameter("to", smartcontract.Hash160Type))
-	md = NewMethodAndPriceDeferrable(n.withdrawDeferrable, 1<<15, callflag.All)
+	md = NewMethodAndPriceDeferrable(n.withdrawDeferrable, (1<<15)*vm.OpcodePriceMultiplier, callflag.All)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("balanceOf", smartcontract.IntegerType,
 		manifest.NewParameter("account", smartcontract.Hash160Type))
-	md = NewMethodAndPrice(n.balanceOf, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(n.balanceOf, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("expirationOf", smartcontract.IntegerType,
 		manifest.NewParameter("account", smartcontract.Hash160Type))
-	md = NewMethodAndPrice(n.expirationOf, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(n.expirationOf, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("verify", smartcontract.BoolType,
 		manifest.NewParameter("signature", smartcontract.ByteArrayType))
-	md = NewMethodAndPrice(n.verify, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(n.verify, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("getMaxNotValidBeforeDelta", smartcontract.IntegerType)
-	md = NewMethodAndPrice(n.getMaxNotValidBeforeDelta, 1<<15, callflag.ReadStates)
+	md = NewMethodAndPrice(n.getMaxNotValidBeforeDelta, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("setMaxNotValidBeforeDelta", smartcontract.VoidType,
 		manifest.NewParameter("value", smartcontract.IntegerType))
-	md = NewMethodAndPrice(n.setMaxNotValidBeforeDelta, 1<<15, callflag.States)
+	md = NewMethodAndPrice(n.setMaxNotValidBeforeDelta, (1<<15)*vm.OpcodePriceMultiplier, callflag.States)
 	n.AddMethod(md, desc)
 
 	return n

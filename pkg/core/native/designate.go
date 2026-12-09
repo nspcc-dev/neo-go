@@ -24,6 +24,7 @@ import (
 	"github.com/nspcc-dev/neo-go/pkg/smartcontract/manifest"
 	"github.com/nspcc-dev/neo-go/pkg/smartcontract/trigger"
 	"github.com/nspcc-dev/neo-go/pkg/util"
+	"github.com/nspcc-dev/neo-go/pkg/vm"
 	"github.com/nspcc-dev/neo-go/pkg/vm/stackitem"
 )
 
@@ -110,13 +111,13 @@ func NewDesignate(initialNodeRoles map[noderoles.Role]keys.PublicKeys) *Designat
 	desc := NewDescriptor("getDesignatedByRole", smartcontract.ArrayType,
 		manifest.NewParameter("role", smartcontract.IntegerType),
 		manifest.NewParameter("index", smartcontract.IntegerType))
-	md := NewMethodAndPrice(s.getDesignatedByRole, 1<<15, callflag.ReadStates)
+	md := NewMethodAndPrice(s.getDesignatedByRole, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("designateAsRole", smartcontract.VoidType,
 		manifest.NewParameter("role", smartcontract.IntegerType),
 		manifest.NewParameter("nodes", smartcontract.ArrayType))
-	md = NewMethodAndPrice(s.designateAsRole, 1<<15, callflag.States|callflag.AllowNotify)
+	md = NewMethodAndPrice(s.designateAsRole, (1<<15)*vm.OpcodePriceMultiplier, callflag.States|callflag.AllowNotify)
 	s.AddMethod(md, desc)
 
 	eDesc := NewEventDescriptor(DesignationEventName,
