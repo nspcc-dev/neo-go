@@ -330,16 +330,181 @@ func TestTypeConversionString(t *testing.T) {
 	eval(t, src, []byte("lamao"))
 }
 
-func TestParenthesizedTypeConversionNotSupported(t *testing.T) {
-	src := `package foo
-	func Main() int {
-		m := map[string]int{}
-		key := (string)([]byte{42})
-		return m[key]
-	}`
-	_, _, err := compiler.CompileWithOptions("foo.go", strings.NewReader(src), nil)
-	require.Error(t, err)
-	require.Contains(t, err.Error(), "not supported")
+func TestParenthesizedTypeConversion(t *testing.T) {
+	runTestCases(t, []testCase{
+		{
+			"bytes to string",
+			`package foo
+			func Main() int {
+				m := map[string]int{"*": 42}
+				key := (string)([]byte{42})
+				return m[key]
+			}`,
+			big.NewInt(42),
+		},
+		{
+			"bytes to named string",
+			`package foo
+			type mystr string
+			func Main() mystr {
+				b := []byte{'l', 'o'}
+				s := (mystr)(b)
+				b[0] = 'u'
+				return s
+			}`,
+			[]byte("lo"),
+		},
+		{
+			"string to bytes",
+			`package foo
+			func Main() []byte {
+				b := ([]byte)("ab")
+				b[0] = 'x'
+				return b
+			}`,
+			[]byte("xb"),
+		},
+		{
+			"named byte slice aliasing",
+			`package foo
+			type MyBytes []byte
+			func Main() byte {
+				b1 := []byte{1, 2, 3}
+				b2 := (MyBytes)(b1)
+				b1[1] = 0
+				return b2[1]
+			}`,
+			big.NewInt(0),
+		},
+		{
+			"slice to array",
+			`package foo
+			func Main() int {
+				s := []int{1, 2, 3}
+				a := ([2]int)(s)
+				s[1] = 42
+				return a[1]
+			}`,
+			big.NewInt(2),
+		},
+		{
+			"slice to array pointer",
+			`package foo
+			func Main() int {
+				s := []int{10, 20, 30}
+				p := (*[2]int)(s)
+				p[0] = 42
+				return s[0]
+			}`,
+			big.NewInt(42),
+		},
+		{
+			"bytes to interop type",
+			`package foo
+			import "github.com/nspcc-dev/neo-go/pkg/interop"
+			func Main() bool {
+				buf := []byte("aaaaaaaaaaaaaaaaaaaa")
+				return (interop.Hash160)(buf).Equals(interop.Hash160("aaaaaaaaaaaaaaaaaaaa"))
+			}`,
+			true,
+		},
+		{
+			"nested parentheses",
+			`package foo
+			func Main() int {
+				m := map[string]int{"*": 42}
+				return m[((string))([]byte{42})]
+			}`,
+			big.NewInt(42),
+		},
+		{
+			"integer",
+			`package foo
+			func Main() int {
+				var a int32 = 41
+				return (int)(a) + 1
+			}`,
+			big.NewInt(42),
+		},
+		{
+			"interface",
+			`package foo
+			func Main() int {
+				return (any)(42).(int)
+			}`,
+			big.NewInt(42),
+		},
+		{
+			"pointer",
+			`package foo
+			type S struct{ A int }
+			func Main() int {
+				p := &S{A: 42}
+				return (*S)(p).A
+			}`,
+			big.NewInt(42),
+		},
+		{
+			"map",
+			`package foo
+			type M map[string]int
+			func Main() int {
+				m := M{"a": 42}
+				return (map[string]int)(m)["a"]
+			}`,
+			big.NewInt(42),
+		},
+		{
+			"struct",
+			`package foo
+			type S struct{ A int }
+			func Main() int {
+				s := S{A: 41}
+				c := (struct{ A int })(s)
+				c.A++
+				return s.A*100 + c.A
+			}`,
+			big.NewInt(4142),
+		},
+	})
+}
+
+func TestTypeLiteralConversion(t *testing.T) {
+	runTestCases(t, []testCase{
+		{
+			"map",
+			`package foo
+			type M map[string]int
+			func Main() int {
+				m := M{"a": 42}
+				return map[string]int(m)["a"]
+			}`,
+			big.NewInt(42),
+		},
+		{
+			"struct",
+			`package foo
+			type S struct{ A int }
+			func Main() int {
+				s := S{A: 41}
+				c := struct{ A int }(s)
+				c.A++
+				return s.A*100 + c.A
+			}`,
+			big.NewInt(4142),
+		},
+		{
+			"chan",
+			`package foo
+			type C chan int
+			func Main() int {
+				var c C
+				_ = chan int(c)
+				return 42
+			}`,
+			big.NewInt(42),
+		},
+	})
 }
 
 func TestInterfaceTypeConversion(t *testing.T) {
