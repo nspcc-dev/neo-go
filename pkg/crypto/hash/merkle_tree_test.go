@@ -101,3 +101,28 @@ func TestBuildMerkleTreeWithoutNodes(t *testing.T) {
 	leaves = make([]*MerkleTreeNode, 0)
 	require.Panics(t, func() { buildMerkleTree(leaves) })
 }
+
+func TestCalcMerkleRootFunc(t *testing.T) {
+	for n := range 301 {
+		hashes := make([]util.Uint256, n)
+		for i := range hashes {
+			hashes[i] = util.Uint256{byte(i), byte(i >> 8), 1}
+		}
+		expected := CalcMerkleRoot(append([]util.Uint256(nil), hashes...))
+		actual := CalcMerkleRootFunc(n, func(i int) util.Uint256 { return hashes[i] })
+		require.Equal(t, expected, actual, "n=%d", n)
+		if n > 0 {
+			tr, err := NewMerkleTree(hashes)
+			require.NoError(t, err)
+			require.Equal(t, tr.Root(), actual, "n=%d", n)
+		}
+	}
+	for _, n := range []int{1000, 1023, 1024, 1025, 4097, 5000} {
+		hashes := make([]util.Uint256, n)
+		for i := range hashes {
+			hashes[i] = util.Uint256{byte(i), byte(i >> 8), 2}
+		}
+		expected := CalcMerkleRoot(append([]util.Uint256(nil), hashes...))
+		require.Equal(t, expected, CalcMerkleRootFunc(n, func(i int) util.Uint256 { return hashes[i] }), "n=%d", n)
+	}
+}
