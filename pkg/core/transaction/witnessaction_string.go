@@ -17,9 +17,9 @@ const _WitnessAction_name = "DenyAllow"
 var _WitnessAction_index = [...]uint8{0, 4, 9}
 
 func (i WitnessAction) String() string {
-	idx := int(i) - 0
-	if i < 0 || idx >= len(_WitnessAction_index)-1 {
+	if i < 0 || i > 1 {
 		return "WitnessAction(" + strconv.FormatInt(int64(i), 10) + ")"
 	}
+	idx := uint64(i) - 0
 	return _WitnessAction_name[_WitnessAction_index[idx]:_WitnessAction_index[idx+1]]
 }
