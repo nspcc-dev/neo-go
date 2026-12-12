@@ -222,6 +222,7 @@ type HFSpecificMethodAndPrice struct {
 	MD             *manifest.Method
 	CPUFee         int64
 	StorageFee     int64
+	CommitteeOnly  bool
 	SyscallOffset  int
 	RequiredFlags  callflag.CallFlag
 }

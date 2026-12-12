@@ -40,6 +40,7 @@ func testGetSet(t *testing.T, c *neotest.ContractInvoker, name string, defaultVa
 
 	t.Run("set, not signed by committee", func(t *testing.T) {
 		randomInvoker.InvokeFail(t, "invalid committee signature", setName, minValue+1)
+		randomInvoker.InvokeFail(t, "invalid committee signature", setName, minValue-1)
 	})
 	t.Run("get, default value", func(t *testing.T) {
 		randomInvoker.Invoke(t, defaultValue, getName)

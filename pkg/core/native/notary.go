@@ -125,6 +125,7 @@ func NewNotary() *Notary {
 	desc = NewDescriptor("setMaxNotValidBeforeDelta", smartcontract.VoidType,
 		manifest.NewParameter("value", smartcontract.IntegerType))
 	md = NewMethodAndPrice(n.setMaxNotValidBeforeDelta, 1<<15, callflag.States)
+	md.CommitteeOnly = true
 	n.AddMethod(md, desc)
 
 	return n
@@ -446,9 +447,6 @@ func (n *Notary) setMaxNotValidBeforeDelta(ic *interop.Context, args []stackitem
 	maxInc := n.Policy.GetMaxValidUntilBlockIncrementInternal(ic)
 	if value > maxInc/2 || value < uint32(cfg.GetNumOfCNs(ic.PersistedBlockHeight())) {
 		panic(fmt.Errorf("MaxNotValidBeforeDelta cannot be more than %d or less than %d", maxInc/2, cfg.GetNumOfCNs(ic.PersistedBlockHeight())))
-	}
-	if !n.NEO.CheckCommittee(ic) {
-		panic("invalid committee signature")
 	}
 	setIntWithKey(n.ID, ic.DAO, maxNotValidBeforeDeltaKey, int64(value))
 	cache := ic.DAO.GetRWCache(n.ID).(*NotaryCache)
