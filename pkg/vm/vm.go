@@ -66,8 +66,13 @@ func newError(ip int, op opcode.Opcode, err any) *errorAtInstruct {
 type StateMessage string
 
 const (
-	// MaxInvocationStackSize is the maximum size of an invocation stack.
-	MaxInvocationStackSize = 1024
+	// MaxInvocationStackSize is the maximum size of an invocation stack starting
+	// from [config.HFIara] hardfork.
+	MaxInvocationStackSize = 128
+
+	// MaxInvocationStackSizeBeforeIara is the maximum size of an invocation stack
+	// before [config.HFIara] hardfork.
+	MaxInvocationStackSizeBeforeIara = 1024
 
 	// MaxTryNestingDepth is the maximum level of TRY nesting allowed,
 	// that is you can't have more exception handling contexts than this.
@@ -2448,7 +2453,8 @@ func validateMapKey(key Element) {
 }
 
 func (v *VM) checkInvocationStackSize() {
-	if len(v.istack) >= MaxInvocationStackSize {
+	if len(v.istack) >= MaxInvocationStackSize &&
+		(len(v.istack) >= MaxInvocationStackSizeBeforeIara || v.isHardforkEnabled(config.HFIara)) {
 		panic(fmt.Sprintf("invocation stack is too big: %d", len(v.istack)))
 	}
 }
