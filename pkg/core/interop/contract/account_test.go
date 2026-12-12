@@ -172,6 +172,15 @@ func TestCreateMultisigAccount(t *testing.T) {
 			})
 		}
 	})
+	t.Run("parameters are checked before converting key items", func(t *testing.T) {
+		ic, err := bc.GetTestVM(trigger.Application, nil, nil)
+		require.NoError(t, err)
+		defer ic.Finalize()
+		ic.VM.Estack().PushVal(stackitem.NewArray(slices.Repeat([]stackitem.Item{stackitem.NewStruct(nil)}, smartcontract.MaxMultiSigRedeemScriptKeys+1)))
+		ic.VM.Estack().PushVal(1)
+		require.EqualError(t, contract.CreateMultisigAccount(ic), fmt.Sprintf("invalid multisig parameters: m=1, public keys count=%d", smartcontract.MaxMultiSigRedeemScriptKeys+1))
+		require.Zero(t, ic.VM.GasConsumed())
+	})
 	t.Run("too many valid keys", func(t *testing.T) {
 		pk, err := keys.NewPrivateKey()
 		require.NoError(t, err)
