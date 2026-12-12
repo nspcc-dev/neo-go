@@ -29,6 +29,7 @@ import (
 	"github.com/nspcc-dev/neo-go/pkg/core/mempoolevent"
 	"github.com/nspcc-dev/neo-go/pkg/core/native"
 	"github.com/nspcc-dev/neo-go/pkg/core/native/nativehashes"
+	"github.com/nspcc-dev/neo-go/pkg/core/native/nativeids"
 	"github.com/nspcc-dev/neo-go/pkg/core/native/nativenames"
 	"github.com/nspcc-dev/neo-go/pkg/core/native/noderoles"
 	"github.com/nspcc-dev/neo-go/pkg/core/state"
@@ -3173,4 +3174,56 @@ func TestRuntimeNotifyRefcounting(t *testing.T) {
 		e.AddNewBlock(t)
 	}
 	cInv.InvokeFail(t, "System.Runtime.Notify failed: notification count shouldn't exceed 512", "produceNumerousNotifications", count)
+}
+
+func TestBlockchain_SaveInvocations(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		bc, acc := chain.NewSingleWithCustomConfig(t, func(cfg *config.Blockchain) {
+			cfg.SaveInvocations = true
+		})
+		e := neotest.NewExecutor(t, bc, acc, acc)
+
+		const chBufSize = 16
+		notificationCh := make(chan *state.ContainedNotificationEvent, chBufSize)
+		executionCh := make(chan *state.AppExecResult, chBufSize)
+		bc.SubscribeForNotifications(notificationCh)
+		bc.SubscribeForExecutions(executionCh)
+
+		gasInv := e.NewInvoker(nativehashes.GasToken, acc)
+		recipient := util.Uint160{1, 2, 3}
+		const amount = 100
+
+		txHash := gasInv.Invoke(t, true, "transfer", acc.ScriptHash(), recipient, amount, nil)
+		topBlock := e.TopBlock(t)
+
+		var received []*state.NEP17Transfer
+		require.NoError(t, bc.ForEachNEP17Transfer(recipient, topBlock.Timestamp, func(tr *state.NEP17Transfer) (bool, error) {
+			received = append(received, tr)
+			return true, nil
+		}))
+		require.Equal(t, []*state.NEP17Transfer{{
+			Asset:        nativeids.GasToken,
+			Counterparty: acc.ScriptHash(),
+			Amount:       big.NewInt(amount),
+			Block:        topBlock.Index,
+			Timestamp:    topBlock.Timestamp,
+			Tx:           txHash,
+		}}, received)
+
+		synctest.Wait()
+		require.Len(t, executionCh, 3)
+		<-executionCh // OnPersist
+		txExec := <-executionCh
+		require.Equal(t, txHash, txExec.Container)
+		require.Equal(t, vmstate.Halt, txExec.VMState)
+		require.Len(t, txExec.Invocations, 1)
+
+		var foundNotif bool
+		for len(notificationCh) > 0 {
+			if n := <-notificationCh; n.Container == txHash {
+				foundNotif = true
+			}
+		}
+		require.True(t, foundNotif)
+	})
 }
