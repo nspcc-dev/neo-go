@@ -69,6 +69,21 @@ func Call(ic *interop.Context) error {
 			return fmt.Errorf("%w executing %s/%s/%d", err, curr.StringLE(), m.MD.Name, len(m.MD.Parameters))
 		}
 	}
+	if m.CommitteeOnly {
+		var neo INEO
+		for _, ctr := range ic.Natives {
+			if n, ok := ctr.(INEO); ok {
+				neo = n
+				break
+			}
+		}
+		if neo == nil {
+			return errors.New("NEO native contract not found")
+		}
+		if !neo.CheckCommittee(ic) {
+			return errors.New("invalid committee signature")
+		}
+	}
 	ctx := ic.VM.Context()
 	args := make([]stackitem.Item, len(m.MD.Parameters))
 	for i := range args {

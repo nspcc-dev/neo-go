@@ -49,9 +49,6 @@ func TestDesignate_DesignateAsRole(t *testing.T) {
 	err = des.DesignateAsRole(ic, 0xFF, keys.PublicKeys{pub})
 	require.ErrorIs(t, err, native.ErrInvalidRole)
 
-	err = des.DesignateAsRole(ic, noderoles.Oracle, keys.PublicKeys{pub})
-	require.ErrorIs(t, err, native.ErrInvalidWitness)
-
 	setSigner(tx, testchain.CommitteeScriptHash())
 	err = des.DesignateAsRole(ic, noderoles.Oracle, keys.PublicKeys{pub})
 	require.NoError(t, err)

@@ -12,7 +12,6 @@ import (
 	"github.com/nspcc-dev/neo-go/pkg/config"
 	"github.com/nspcc-dev/neo-go/pkg/core/dao"
 	"github.com/nspcc-dev/neo-go/pkg/core/interop"
-	"github.com/nspcc-dev/neo-go/pkg/core/interop/runtime"
 	"github.com/nspcc-dev/neo-go/pkg/core/native/nativeids"
 	"github.com/nspcc-dev/neo-go/pkg/core/native/nativenames"
 	"github.com/nspcc-dev/neo-go/pkg/core/native/noderoles"
@@ -22,7 +21,6 @@ import (
 	"github.com/nspcc-dev/neo-go/pkg/smartcontract"
 	"github.com/nspcc-dev/neo-go/pkg/smartcontract/callflag"
 	"github.com/nspcc-dev/neo-go/pkg/smartcontract/manifest"
-	"github.com/nspcc-dev/neo-go/pkg/smartcontract/trigger"
 	"github.com/nspcc-dev/neo-go/pkg/util"
 	"github.com/nspcc-dev/neo-go/pkg/vm/stackitem"
 )
@@ -117,6 +115,7 @@ func NewDesignate(initialNodeRoles map[noderoles.Role]keys.PublicKeys) *Designat
 		manifest.NewParameter("role", smartcontract.IntegerType),
 		manifest.NewParameter("nodes", smartcontract.ArrayType))
 	md = NewMethodAndPrice(s.designateAsRole, 1<<15, callflag.States|callflag.AllowNotify)
+	md.CommitteeOnly = true
 	s.AddMethod(md, desc)
 
 	eDesc := NewEventDescriptor(DesignationEventName,
@@ -393,6 +392,9 @@ func (s *Designate) designateAsRole(ic *interop.Context, args []stackitem.Item) 
 	if !ok {
 		panic(ErrInvalidRole)
 	}
+	if arr, ok := args[1].Value().([]stackitem.Item); ok && len(arr) > maxNodeCount {
+		panic(ErrLargeNodeList)
+	}
 	var ns NodeList
 	if err := ns.FromStackItem(args[1]); err != nil {
 		panic(err)
@@ -416,13 +418,6 @@ func (s *Designate) DesignateAsRole(ic *interop.Context, r noderoles.Role, pubs 
 	}
 	if !noderoles.IsValid(r) {
 		return ErrInvalidRole
-	}
-
-	if ic.Trigger != trigger.OnPersist {
-		h := s.NEO.GetCommitteeAddress(ic.DAO)
-		if ok, err := runtime.CheckHashedWitness(ic, h); err != nil || !ok {
-			return ErrInvalidWitness
-		}
 	}
 
 	if ic.Block == nil {

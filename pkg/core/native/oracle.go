@@ -162,6 +162,7 @@ func newOracle() *Oracle {
 	desc = NewDescriptor("setPrice", smartcontract.VoidType,
 		manifest.NewParameter("price", smartcontract.IntegerType))
 	md = NewMethodAndPrice(o.setPrice, 1<<15, callflag.States)
+	md.CommitteeOnly = true
 	o.AddMethod(md, desc)
 
 	return o
@@ -519,9 +520,6 @@ func (o *Oracle) setPrice(ic *interop.Context, args []stackitem.Item) stackitem.
 	price := toBigInt(args[0])
 	if price.Sign() <= 0 || !price.IsInt64() {
 		panic("invalid register price")
-	}
-	if !o.NEO.CheckCommittee(ic) {
-		panic("invalid committee signature")
 	}
 	setIntWithKey(o.ID, ic.DAO, prefixRequestPrice, price.Int64())
 	cache := ic.DAO.GetRWCache(o.ID).(*OracleCache)

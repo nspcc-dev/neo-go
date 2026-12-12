@@ -270,6 +270,7 @@ func NewNEO(cfg config.ProtocolConfiguration, gas IGAS) *NEO {
 	desc = NewDescriptor("setGasPerBlock", smartcontract.VoidType,
 		manifest.NewParameter("gasPerBlock", smartcontract.IntegerType))
 	md = NewMethodAndPrice(n.setGASPerBlock, 1<<15, callflag.States)
+	md.CommitteeOnly = true
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("getRegisterPrice", smartcontract.IntegerType)
@@ -279,6 +280,7 @@ func NewNEO(cfg config.ProtocolConfiguration, gas IGAS) *NEO {
 	desc = NewDescriptor("setRegisterPrice", smartcontract.VoidType,
 		manifest.NewParameter("registerPrice", smartcontract.IntegerType))
 	md = NewMethodAndPrice(n.setRegisterPrice, 1<<15, callflag.States)
+	md.CommitteeOnly = true
 	n.AddMethod(md, desc)
 
 	eDesc := NewEventDescriptor("CandidateStateChanged",
@@ -745,9 +747,6 @@ func (n *NEO) SetGASPerBlock(ic *interop.Context, index uint32, gas *big.Int) er
 	if gas.Sign() == -1 || gas.Cmp(big.NewInt(10*GASFactor)) == 1 {
 		return errors.New("invalid value for GASPerBlock")
 	}
-	if !n.CheckCommittee(ic) {
-		return errors.New("invalid committee signature")
-	}
 	n.putGASRecord(ic.DAO, index, gas)
 	cache := ic.DAO.GetRWCache(n.ID).(*NeoCache)
 	cache.gasPerBlock = append(cache.gasPerBlock, gasIndexPair{
@@ -770,9 +769,6 @@ func (n *NEO) setRegisterPrice(ic *interop.Context, args []stackitem.Item) stack
 	price := toBigInt(args[0])
 	if price.Sign() <= 0 || !price.IsInt64() {
 		panic("invalid register price")
-	}
-	if !n.CheckCommittee(ic) {
-		panic("invalid committee signature")
 	}
 
 	setIntWithKey(n.ID, ic.DAO, []byte{prefixRegisterPrice}, price.Int64())
