@@ -220,11 +220,11 @@ func checkBalance(tx *transaction.Transaction, balance utilityBalanceAndFees) (u
 
 	txFee.SetUint64(uint64(tx.SystemFee + tx.NetworkFee))
 	if balance.balance.Cmp(&txFee) < 0 {
-		return txFee, ErrInsufficientFunds
+		return txFee, fmt.Errorf("%w: fee sum: %d, balance: %d", ErrInsufficientFunds, txFee.Uint64(), balance.balance.Uint64())
 	}
 	txFee.Add(&txFee, &balance.feeSum)
 	if balance.balance.Cmp(&txFee) < 0 {
-		return txFee, ErrConflict
+		return txFee, fmt.Errorf("%w: need to cover all pooled txs: %d, balance: %d", ErrConflict, txFee.Uint64(), balance.balance.Uint64())
 	}
 	return txFee, nil
 }

@@ -17,9 +17,9 @@ const _OperationMode_name = "NonBlockingBlocking"
 var _OperationMode_index = [...]uint8{0, 11, 19}
 
 func (i OperationMode) String() string {
-	idx := int(i) - 0
-	if i < 0 || idx >= len(_OperationMode_index)-1 {
+	if i < 0 || i > 1 {
 		return "OperationMode(" + strconv.FormatInt(int64(i), 10) + ")"
 	}
+	idx := uint64(i) - 0
 	return _OperationMode_name[_OperationMode_index[idx]:_OperationMode_index[idx+1]]
 }

@@ -17,9 +17,9 @@ const _StorageSyncMode_name = "MPTBasedContractStorageBased"
 var _StorageSyncMode_index = [...]uint8{0, 8, 28}
 
 func (i StorageSyncMode) String() string {
-	idx := int(i) - 0
-	if i < 0 || idx >= len(_StorageSyncMode_index)-1 {
+	if i < 0 || i > 1 {
 		return "StorageSyncMode(" + strconv.FormatInt(int64(i), 10) + ")"
 	}
+	idx := uint64(i) - 0
 	return _StorageSyncMode_name[_StorageSyncMode_index[idx]:_StorageSyncMode_index[idx+1]]
 }
