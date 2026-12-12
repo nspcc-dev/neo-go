@@ -139,6 +139,7 @@ func NewManagement() *Management {
 	desc = NewDescriptor("setMinimumDeploymentFee", smartcontract.VoidType,
 		manifest.NewParameter("value", smartcontract.IntegerType))
 	md = NewMethodAndPrice(m.setMinimumDeploymentFee, 1<<15, callflag.States)
+	md.CommitteeOnly = true
 	m.AddMethod(md, desc)
 
 	desc = NewDescriptor("hasMethod", smartcontract.BoolType,
@@ -585,9 +586,6 @@ func (m *Management) setMinimumDeploymentFee(ic *interop.Context, args []stackit
 	value := toBigInt(args[0])
 	if value.Sign() < 0 {
 		panic("MinimumDeploymentFee cannot be negative")
-	}
-	if !m.NEO.CheckCommittee(ic) {
-		panic("invalid committee signature")
 	}
 	ic.DAO.PutStorageItem(m.ID, keyMinimumDeploymentFee, bigint.ToBytes(value))
 	return stackitem.Null{}

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/nspcc-dev/neo-go/pkg/config"
+	"github.com/nspcc-dev/neo-go/pkg/core/native"
 	"github.com/nspcc-dev/neo-go/pkg/core/native/nativenames"
 	"github.com/nspcc-dev/neo-go/pkg/core/native/noderoles"
 	"github.com/nspcc-dev/neo-go/pkg/core/state"
@@ -58,6 +59,21 @@ func TestDesignate_DesignateAsRole(t *testing.T) {
 	t.Run("duplicate entries", func(t *testing.T) {
 		pubs = append(pubs, pubs[0])
 		setNodesByRole(t, designateInvoker, false, noderoles.Oracle, pubs, nil)
+	})
+
+	t.Run("not signed by committee", func(t *testing.T) {
+		randomInvoker := c.WithSigners(c.NewAccount(t))
+		invalidNodes := slices.Repeat([]any{make([]byte, 33)}, 64)
+		randomInvoker.InvokeFail(t, "invalid committee signature", "designateAsRole", int64(noderoles.Oracle), invalidNodes)
+	})
+
+	t.Run("too many invalid nodes", func(t *testing.T) {
+		invalidNodes := slices.Repeat([]any{make([]byte, 33)}, 33)
+		designateInvoker.InvokeFail(t, native.ErrLargeNodeList.Error(), "designateAsRole", int64(noderoles.Oracle), invalidNodes)
+	})
+
+	t.Run("invalid node within limit", func(t *testing.T) {
+		designateInvoker.InvokeFail(t, "point at infinity is not a valid key", "designateAsRole", int64(noderoles.Oracle), []any{make([]byte, 33)})
 	})
 }
 
