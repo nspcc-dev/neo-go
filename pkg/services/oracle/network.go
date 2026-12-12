@@ -21,9 +21,9 @@ var reservedCIDRs = []string{
 	"172.16.0.0/12",  // private IPv4 (private class B)
 	"192.0.0.0/24",
 	"192.168.0.0/16", // private IPv4 (private class C)
-	"198.18.0.0/15",
+	"198.18.0.0/15",  // benchmarking
 	// IPv6
-	"fc00::/7",
+	"64:ff9b:1::/48",        // local-use NAT64
 	"fe80::/10",             // link-local / APIPA
 	"fc00::/7", "fec0::/10", // unique/site local IPv6
 }
@@ -32,9 +32,13 @@ var reservedCIDRs = []string{
 // Ref. https://github.com/neo-project/neo-node/blob/36904b643ac6e979d5d2a6782034038c9db20732/plugins/OracleService/Helper.cs#L60.
 var v6tov4CIDR = "2002::/16"
 
+// Well-known NAT64 prefix (64:ff9b::/96) embedding an IPv4 address in the last 4 bytes.
+var nat64CIDR = "64:ff9b::/96"
+
 var (
 	privateNets = make([]net.IPNet, 0, len(reservedCIDRs))
 	v6tov4Net   net.IPNet
+	nat64Net    net.IPNet
 )
 
 func init() {
@@ -50,6 +54,11 @@ func init() {
 		panic(err)
 	}
 	v6tov4Net = *ipNet
+	_, ipNet, err = net.ParseCIDR(nat64CIDR)
+	if err != nil {
+		panic(err)
+	}
+	nat64Net = *ipNet
 }
 
 func isReserved(ip net.IP) bool {
@@ -59,7 +68,10 @@ func isReserved(ip net.IP) bool {
 	// 6to4 prefix (2002::/16) embedding an IPv4 address, extract the embedded IPv4 bytes (from 2 to 5).
 	// Ref. https://github.com/neo-project/neo-node/blob/36904b643ac6e979d5d2a6782034038c9db20732/plugins/OracleService/Helper.cs#L62
 	if v6tov4Net.Contains(ip) {
-		ip = net.IP{ip[2], ip[3], ip[4], ip[5]}
+		return isReserved(ip[2:6])
+	}
+	if nat64Net.Contains(ip) {
+		return isReserved(ip[12:16])
 	}
 	return slices.ContainsFunc(privateNets, func(pn net.IPNet) bool {
 		return pn.Contains(ip)

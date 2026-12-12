@@ -62,7 +62,27 @@ func TestIsReserved(t *testing.T) {
 			{"2002:C0A8:0101::", true},  // 6to4 embedding 192.168.1.1
 			{"2002:0A00:0001::", true},  // 6to4 embedding 10.0.0.1
 			{"2002:AC10:0001::", true},  // 6to4 embedding 172.16.0.1
+			{"2002:0000:0000::", true},  // 6to4 embedding 0.0.0.0
+			{"2002:ffff:ffff::", true},  // 6to4 embedding 255.255.255.255
+			{"2002:e000:0001::", true},  // 6to4 embedding 224.0.0.1
 			{"2002:0808:0808::", false}, // 6to4 embedding 8.8.8.8 (Public)
+
+			// NAT64 (64:ff9b::/96, 64:ff9b:1::/48)
+			{"64:ff9b::a9fe:a9fe", true}, // NAT64 embedding 169.254.169.254
+			{"64:ff9b::a00:5", true},     // NAT64 embedding 10.0.0.5
+			{"64:ff9b::7f00:1", true},    // NAT64 embedding 127.0.0.1
+			{"64:ff9b::c612:1", true},    // NAT64 embedding 198.18.0.1
+			{"64:ff9b::", true},          // NAT64 embedding 0.0.0.0
+			{"64:ff9b::ffff:ffff", true}, // NAT64 embedding 255.255.255.255
+			{"64:ff9b::e000:1", true},    // NAT64 embedding 224.0.0.1
+			{"64:ff9b:1::a00:5", true},   // Local-use NAT64 prefix
+			{"64:ff9b::808:808", false},  // NAT64 embedding 8.8.8.8 (Public)
+
+			// Benchmarking (198.18.0.0/15)
+			{"198.18.0.1", true},
+			{"198.19.255.255", true},
+			{"198.17.255.255", false}, // Just outside benchmarking range
+			{"198.20.0.0", false},     // Just outside benchmarking range
 
 			// --- Public Addresses (Should be false) ---
 			{"8.8.8.8", false},
@@ -96,6 +116,8 @@ func TestDefaultClient_RestrictedRedirectErr(t *testing.T) {
 		"https://" + net.IPv4(192, 168, 0, 1).String(),
 		"https://[" + net.IPv6interfacelocalallnodes.String() + "]",
 		"https://[" + net.IPv6loopback.String() + "]",
+		"https://[64:ff9b::7f00:1]",
+		"https://[64:ff9b:1::a00:5]",
 	}
 	for _, c := range testCases {
 		t.Run(c, func(t *testing.T) {
