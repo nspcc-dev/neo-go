@@ -3174,3 +3174,103 @@ func TestRuntimeNotifyRefcounting(t *testing.T) {
 	}
 	cInv.InvokeFail(t, "System.Runtime.Notify failed: notification count shouldn't exceed 512", "produceNumerousNotifications", count)
 }
+
+func TestBlockchain_SaveInvocations(t *testing.T) {
+	bc, acc := chain.NewSingleWithCustomConfig(t, func(cfg *config.Blockchain) {
+		cfg.SaveInvocations = true
+	})
+	e := neotest.NewExecutor(t, bc, acc, acc)
+
+	const chBufSize = 16
+	notificationCh := make(chan *state.ContainedNotificationEvent, chBufSize)
+	executionCh := make(chan *state.AppExecResult, chBufSize)
+	bc.SubscribeForNotifications(notificationCh)
+	bc.SubscribeForExecutions(executionCh)
+	t.Cleanup(func() {
+		bc.UnsubscribeFromNotifications(notificationCh)
+		bc.UnsubscribeFromExecutions(executionCh)
+	})
+
+	gasHash := e.NativeHash(t, nativenames.Gas)
+	gasID := e.NativeID(t, nativenames.Gas)
+	gasInv := e.NewInvoker(gasHash, acc)
+	recipient := util.Uint160{1, 2, 3}
+	const amount = 100
+
+	txHash := gasInv.Invoke(t, true, "transfer", acc.ScriptHash(), recipient, amount, nil)
+	topBlock := e.TopBlock(t)
+
+	var sent []*state.NEP17Transfer
+	require.NoError(t, bc.ForEachNEP17Transfer(acc.ScriptHash(), topBlock.Timestamp, func(tr *state.NEP17Transfer) (bool, error) {
+		if tr.Tx == txHash {
+			sent = append(sent, tr)
+		}
+		return true, nil
+	}))
+	require.Equal(t, []*state.NEP17Transfer{{
+		Asset:        gasID,
+		Counterparty: recipient,
+		Amount:       big.NewInt(-amount),
+		Block:        topBlock.Index,
+		Timestamp:    topBlock.Timestamp,
+		Tx:           txHash,
+	}}, sent)
+
+	var received []*state.NEP17Transfer
+	require.NoError(t, bc.ForEachNEP17Transfer(recipient, topBlock.Timestamp, func(tr *state.NEP17Transfer) (bool, error) {
+		received = append(received, tr)
+		return true, nil
+	}))
+	require.Equal(t, []*state.NEP17Transfer{{
+		Asset:        gasID,
+		Counterparty: acc.ScriptHash(),
+		Amount:       big.NewInt(amount),
+		Block:        topBlock.Index,
+		Timestamp:    topBlock.Timestamp,
+		Tx:           txHash,
+	}}, received)
+
+	lub, err := bc.GetTokenLastUpdated(recipient)
+	require.NoError(t, err)
+	require.Equal(t, map[int32]uint32{gasID: topBlock.Index}, lub)
+
+	nextExec := func() *state.AppExecResult {
+		t.Helper()
+		select {
+		case aer := <-executionCh:
+			return aer
+		case <-time.After(time.Second):
+			t.Fatal("timed out waiting for execution event")
+			return nil
+		}
+	}
+	onPersistExec := nextExec()
+	require.Equal(t, topBlock.Hash(), onPersistExec.Container)
+	require.Equal(t, trigger.OnPersist, onPersistExec.Trigger)
+
+	txExec := nextExec()
+	require.Equal(t, txHash, txExec.Container)
+	require.Equal(t, vmstate.Halt, txExec.VMState)
+	require.Len(t, txExec.Invocations, 1)
+
+	postPersistExec := nextExec()
+	require.Equal(t, topBlock.Hash(), postPersistExec.Container)
+	require.Equal(t, trigger.PostPersist, postPersistExec.Trigger)
+
+	var txNotifs []*state.ContainedNotificationEvent
+	for len(notificationCh) > 0 {
+		notif := <-notificationCh
+		if notif.Container == txHash {
+			txNotifs = append(txNotifs, notif)
+		}
+	}
+	require.Len(t, txNotifs, 1)
+	require.Equal(t, gasHash, txNotifs[0].ScriptHash)
+	require.Equal(t, "Transfer", txNotifs[0].Name)
+
+	aers, err := bc.GetAppExecResults(txHash, trigger.Application)
+	require.NoError(t, err)
+	require.Len(t, aers, 1)
+	require.Equal(t, vmstate.Halt, aers[0].VMState)
+	require.Len(t, aers[0].Invocations, 1)
+}
