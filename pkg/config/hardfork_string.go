@@ -27,9 +27,9 @@ const _Hardfork_name = "DefaultAspidocheloneBasiliskCockatriceDomovoiEchidnaFaun
 var _Hardfork_index = [...]uint8{0, 7, 20, 28, 38, 45, 52, 56, 62, 67, 71, 80, 86}
 
 func (i Hardfork) String() string {
-	idx := int(i) - 0
-	if i < 0 || idx >= len(_Hardfork_index)-1 {
+	if i < 0 || i > 11 {
 		return "Hardfork(" + strconv.FormatInt(int64(i), 10) + ")"
 	}
+	idx := uint64(i) - 0
 	return _Hardfork_name[_Hardfork_index[idx]:_Hardfork_index[idx+1]]
 }

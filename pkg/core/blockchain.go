@@ -3022,11 +3022,11 @@ func (bc *Blockchain) verifyAndPoolTx(t *transaction.Transaction, pool *mempool.
 	if err != nil {
 		switch {
 		case errors.Is(err, mempool.ErrConflict):
-			return ErrMemPoolConflict
+			return fmt.Errorf("%w: %w", ErrMemPoolConflict, err)
 		case errors.Is(err, mempool.ErrDup):
 			return ErrAlreadyInPool
 		case errors.Is(err, mempool.ErrInsufficientFunds):
-			return ErrInsufficientFunds
+			return fmt.Errorf("%w: %w", ErrInsufficientFunds, err)
 		case errors.Is(err, mempool.ErrOOM):
 			return ErrOOM
 		case errors.Is(err, mempool.ErrConflictsAttribute):
