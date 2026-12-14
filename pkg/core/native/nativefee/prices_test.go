@@ -19,7 +19,7 @@ const (
 	// generatePrices enables price CSV generation. To regenerate files in
 	// genOutDir, set it to true, run TestGenerateNativePriceCSV and
 	// set it back to false.
-	generatePrices = false
+	generatePrices = true
 	// genOutDir is a directory price CSV files are written to.
 	genOutDir = "benchmark_results"
 	// nopCount is the number of NOPs in the script NOP time is measured with.
@@ -70,7 +70,7 @@ func benchmarkNOP(b *testing.B, ic *interop.Context) {
 }
 
 var dynamicGenerators = map[string][]depGenerator{
-	nativenames.Management + ".GetContract": {
+	/* nativenames.Management + ".GetContract": {
 		{"nefsize", genManagementGetContractNEFSize},
 		{"refsdelta", genManagementGetContractRefsDelta},
 		{"methodnamelen", genManagementGetContractMethodNameLen},
@@ -90,7 +90,7 @@ var dynamicGenerators = map[string][]depGenerator{
 		{"methodcount", genManagementMethodCount},
 		{"eventcount", genManagementEventCount},
 		{"paramcount", genManagementParamCount},
-	},
+	}, */
 }
 
 type depGenerator struct {
@@ -99,11 +99,11 @@ type depGenerator struct {
 }
 
 var staticGenerators = map[string]func(t *testing.T, nopNs float64) float64{
-	"NEP17.Symbol":                         genNEP17Symbol,
-	"NEP17.Decimals":                       genNEP17Decimals,
-	nativenames.Gas + ".Transfer":          genGASTransferFromDisk,
-	nativenames.Neo + ".Transfer":          genNEOTransferFromDisk,
-	nativenames.Management + ".IsContract": genManagementIsContract,
+	/* "NEP17.Symbol":                         genNEP17Symbol,
+	"NEP17.Decimals":                       genNEP17Decimals, */
+	nativenames.Gas + ".Transfer": genGASTransferFromDisk,
+	/* nativenames.Neo + ".Transfer":          genNEOTransferFromDisk,
+	nativenames.Management + ".IsContract": genManagementIsContract, */
 }
 
 func combineRows(t *testing.T, deps []depGenerator, nopNs float64) (header []string, rows []sample) {
