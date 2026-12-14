@@ -23,7 +23,6 @@ var reservedCIDRs = []string{
 	"192.168.0.0/16", // private IPv4 (private class C)
 	"198.18.0.0/15",
 	// IPv6
-	"fc00::/7",
 	"fe80::/10",             // link-local / APIPA
 	"fc00::/7", "fec0::/10", // unique/site local IPv6
 }
