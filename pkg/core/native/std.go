@@ -378,6 +378,9 @@ func (s *Std) base58Encode(_ *interop.Context, args []stackitem.Item) stackitem.
 
 func (s *Std) base58Decode(_ *interop.Context, args []stackitem.Item) stackitem.Item {
 	src := toLimitedString(args[0])
+	if len(src) == 0 { // C# compat, mr-tron/base58 fails on empty input.
+		return stackitem.NewByteArray([]byte{})
+	}
 	result, err := base58.Decode(src)
 	if err != nil {
 		panic(err)

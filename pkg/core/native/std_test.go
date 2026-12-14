@@ -312,6 +312,12 @@ func TestStdLibEncodeDecode(t *testing.T) {
 		})
 		require.Equal(t, stackitem.Make(original), actual)
 	})
+	t.Run("Decode58/empty", func(t *testing.T) {
+		require.NotPanics(t, func() {
+			actual = s.base58Decode(ic, []stackitem.Item{stackitem.Make("")})
+		})
+		require.Equal(t, stackitem.Make([]byte{}), actual)
+	})
 	t.Run("Decode58/error", func(t *testing.T) {
 		require.Panics(t, func() {
 			_ = s.base58Decode(ic, []stackitem.Item{stackitem.Make(encoded58 + "%")})
