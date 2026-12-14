@@ -1902,7 +1902,7 @@ func (bc *Blockchain) AddBlock(block *block.Block) error {
 		if !block.MerkleRoot.Equals(merkle) {
 			return errors.New("invalid block: MerkleRoot mismatch")
 		}
-		mp = mempool.New(len(block.Transactions), false, nil)
+		mp = mempool.NewForBlockVerification(len(block.Transactions))
 		for _, tx := range block.Transactions {
 			var err error
 			// Transactions are verified before adding them

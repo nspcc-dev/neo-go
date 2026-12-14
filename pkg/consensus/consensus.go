@@ -571,7 +571,7 @@ func (s *service) verifyBlock(b dbft.Block[util.Uint256, *transaction.Transactio
 	}
 
 	var fee int64
-	var pool = mempool.New(len(coreb.Transactions), false, nil)
+	var pool = mempool.NewForBlockVerification(len(coreb.Transactions))
 	var mainPool = s.Chain.GetMemPool()
 	for _, tx := range coreb.Transactions {
 		var err error

@@ -69,6 +69,10 @@ type Pool struct {
 	capacity        int
 	feePerByte      int64
 	updateMetricsCb func(int)
+	// blockVerification is set for the pools used to verify transactions of the block being
+	// processed. For such pools the mempool replacement rules of the Conflicts attribute are
+	// not applied, see NewForBlockVerification.
+	blockVerification bool
 
 	resendThreshold uint32
 	resendFunc      func(*transaction.Transaction, any)
@@ -491,6 +495,20 @@ func (mp *Pool) checkPolicy(tx *transaction.Transaction, policyChanged bool) boo
 
 // New returns a new Pool struct.
 func New(capacity int, enableSubscriptions bool, updateMetricsCb func(int)) *Pool {
+	return newPool(capacity, enableSubscriptions, updateMetricsCb, false)
+}
+
+// NewForBlockVerification creates a pool that is used to verify transactions of the block being
+// processed. For such a pool the mempool replacement rules of the Conflicts attribute are not
+// applied: a transaction referencing another transaction of the same block via the Conflicts
+// attribute is accepted regardless of its signers and network fee. These rules only restrict
+// mempool admission, a block is allowed to contain both transactions if the referenced one is
+// not on chain yet, which is how C# node verifies in-block transactions.
+func NewForBlockVerification(capacity int) *Pool {
+	return newPool(capacity, false, nil, true)
+}
+
+func newPool(capacity int, enableSubscriptions bool, updateMetricsCb func(int), blockVerification bool) *Pool {
 	mp := &Pool{
 		verifiedMap:                    make(map[util.Uint256]*transaction.Transaction, capacity),
 		verifiedTxes:                   make([]item, 0, capacity),
@@ -505,6 +523,7 @@ func New(capacity int, enableSubscriptions bool, updateMetricsCb func(int)) *Poo
 		subCh:                          make(chan chan<- mempoolevent.Event),
 		unsubCh:                        make(chan chan<- mempoolevent.Event),
 		updateMetricsCb:                updateMetricsCb,
+		blockVerification:              blockVerification,
 	}
 	return mp
 }
@@ -580,6 +599,15 @@ func (mp *Pool) GetVerifiedTransactions() []*transaction.Transaction {
 func (mp *Pool) checkTxConflicts(tx *transaction.Transaction, feer Feer, cachePayerFee bool) ([]*transaction.Transaction, error) {
 	p := getPayer(tx)
 	actualPayerFee, ok := getPayerFee(p, mp.fees, feer)
+	if mp.blockVerification {
+		// In-block transactions are not subject to the mempool replacement rules, only the
+		// sender's balance needs to be checked.
+		_, err := checkBalance(tx, actualPayerFee)
+		if cachePayerFee && !ok && err == nil {
+			mp.fees[p] = actualPayerFee
+		}
+		return nil, err
+	}
 
 	// Check Conflicts attributes.
 	var (

@@ -1090,3 +1090,48 @@ func TestVerifyIsSafeForConcurrentCallers(t *testing.T) {
 	wg.Wait()
 	require.Empty(t, mp.fees)
 }
+
+func TestBlockVerificationPoolSkipsConflictsReplacementRules(t *testing.T) {
+	var (
+		fs              = &FeerStub{balance: 100000, notaryBalance: 0}
+		sender          = transaction.Signer{Account: util.Uint160{1, 2, 3}}
+		maliciousSender = transaction.Signer{Account: util.Uint160{4, 5, 6}}
+	)
+	getTx := func(netFee int64, signer transaction.Signer, hashes ...util.Uint256) *transaction.Transaction {
+		tx := transaction.New([]byte{byte(opcode.PUSH1)}, 0)
+		tx.NetworkFee = netFee
+		tx.Nonce = uint32(len(tx.Attributes) + 1)
+		tx.Signers = []transaction.Signer{signer}
+		for _, h := range hashes {
+			tx.Attributes = append(tx.Attributes, transaction.Attribute{
+				Type:  transaction.ConflictsT,
+				Value: &transaction.Conflicts{Hash: h},
+			})
+		}
+		return tx
+	}
+
+	// Regular pool: a transaction with the Conflicts attribute referencing a mempooled one
+	// must share a signer with it and pay a bigger fee.
+	tx1 := getTx(10, sender)
+	tx2 := getTx(1, maliciousSender, tx1.Hash())
+	tx3 := getTx(1, sender, tx1.Hash())
+	mp := New(3, false, nil)
+	require.NoError(t, mp.Add(tx1, fs))
+	require.ErrorIs(t, mp.Add(tx2, fs), ErrConflictsAttribute)
+	require.ErrorIs(t, mp.Add(tx3, fs), ErrConflictsAttribute)
+
+	// Block verification pool: both conflicting transactions are accepted, tracked in
+	// the conflicts map and are still checked against the sender's balance.
+	bv := NewForBlockVerification(3)
+	require.NoError(t, bv.Add(tx1, fs))
+	require.NoError(t, bv.Add(tx2, fs))
+	require.NoError(t, bv.Add(tx3, fs))
+	require.Equal(t, 3, bv.Count())
+	require.Equal(t, []util.Uint256{tx2.Hash(), tx3.Hash()}, bv.conflicts[tx1.Hash()])
+	require.True(t, bv.HasConflicts(getTx(1, maliciousSender, tx1.Hash()), fs))
+	// A fresh sender with a small balance is still checked against it.
+	poor := &FeerStub{balance: 15, notaryBalance: 0}
+	require.ErrorIs(t, bv.Add(getTx(100, transaction.Signer{Account: util.Uint160{7, 8, 9}}), poor), ErrInsufficientFunds)
+	require.NoError(t, bv.Add(getTx(10, transaction.Signer{Account: util.Uint160{7, 8, 9}}), poor))
+}

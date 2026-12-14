@@ -2355,6 +2355,38 @@ func TestBlockchain_VerifyTx(t *testing.T) {
 					txConflict := getConflictsTx(e, tx)
 					require.Error(t, bc.VerifyTx(txConflict))
 				})
+				t.Run("conflicting transaction in the same block", func(t *testing.T) {
+					// A block is allowed to contain a transaction and another transaction referencing it
+					// via the Conflicts attribute. The mempool replacement rules (common signer and
+					// higher network fee) don't apply to in-block transactions.
+					for name, sharedSigner := range map[string]bool{"disjoint signers": false, "common signer and lower fee": true} {
+						t.Run(name, func(t *testing.T) {
+							good := e.NewAccount(t)
+							sender := e.NewAccount(t)
+							if sharedSigner {
+								sender = good
+							}
+							txGood := newTestTx(t, bc, good.ScriptHash(), testScript)
+							txGood.NetworkFee = 10_000_0000
+							require.NoError(t, good.SignTx(netmode.UnitTestNet, txGood))
+
+							conflicting := newTestTx(t, bc, sender.ScriptHash(), testScript)
+							conflicting.Attributes = []transaction.Attribute{
+								{
+									Type:  transaction.ConflictsT,
+									Value: &transaction.Conflicts{Hash: txGood.Hash()},
+								},
+							}
+							conflicting.NetworkFee = 1_000_0000
+							require.NoError(t, sender.SignTx(netmode.UnitTestNet, conflicting))
+
+							e.AddNewBlock(t, txGood, conflicting)
+							_, _, err := bc.GetTransaction(conflicting.Hash())
+							require.NoError(t, err)
+							require.ErrorIs(t, bc.VerifyTx(conflicting), core.ErrAlreadyExists)
+						})
+					}
+				})
 				t.Run("positive", func(t *testing.T) {
 					tx := getConflictsTx(e, random.Uint256())
 					require.NoError(t, bc.VerifyTx(tx))
