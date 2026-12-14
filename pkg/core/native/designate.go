@@ -439,6 +439,8 @@ func (s *Designate) DesignateAsRole(ic *interop.Context, r noderoles.Role, pubs 
 	if len(pubs.Unique()) != len(pubs) {
 		return errors.New("node list contains duplicate entries")
 	}
+	// The stored node list is sorted, but the notification keeps the order of the arguments.
+	newPubs := pubsToArray(pubs)
 	slices.SortFunc(pubs, (*keys.PublicKey).Cmp)
 	err := ic.DAO.PutStorageConvertible(s.ID, key, new(NodeList(pubs)))
 	if err != nil {
@@ -461,7 +463,7 @@ func (s *Designate) DesignateAsRole(ic *interop.Context, r noderoles.Role, pubs 
 			return fmt.Errorf("failed to get old nodes for role %d: %w", r, err)
 		}
 		ntf.Append(pubsToArray(old))
-		ntf.Append(pubsToArray(pubs))
+		ntf.Append(newPubs)
 	}
 
 	return ic.AddNotification(s.Hash, DesignationEventName, ntf)

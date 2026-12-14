@@ -84,6 +84,34 @@ func TestDesignate_DesignateAsRole_Echidna(t *testing.T) {
 	checkNodeRoles(t, designateInvoker, true, noderoles.Oracle, designateInvoker.Chain.BlockHeight()+1, pubs) // BlockHeight is 5.
 }
 
+func TestDesignate_DesignateAsRole_EventKeepsArgumentOrder(t *testing.T) {
+	c := newCustomNativeClient(t, nativenames.Designation, func(cfg *config.Blockchain) {
+		cfg.Hardforks = map[string]uint32{
+			config.HFEchidna.String(): 0,
+		}
+	})
+	designateInvoker := c.WithSigners(c.Committee)
+
+	// Two keys passed in the order opposite to the sorted one.
+	pubs := make(keys.PublicKeys, 2)
+	for i := range pubs {
+		priv, err := keys.NewPrivateKey()
+		require.NoError(t, err)
+		pubs[i] = priv.PublicKey()
+	}
+	if pubs[0].Cmp(pubs[1]) < 0 {
+		pubs[0], pubs[1] = pubs[1], pubs[0]
+	}
+	sorted := slices.Clone(pubs)
+	slices.SortFunc(sorted, (*keys.PublicKey).Cmp)
+	require.NotEqual(t, sorted, pubs)
+
+	// The notification must contain the keys in the order they were passed, the
+	// stored list is sorted.
+	setNodesByRole(t, designateInvoker, true, noderoles.Oracle, pubs, nil)
+	checkNodeRoles(t, designateInvoker, true, noderoles.Oracle, designateInvoker.Chain.BlockHeight()+1, sorted)
+}
+
 type dummyOracle struct {
 	updateNodes func(k keys.PublicKeys)
 }
