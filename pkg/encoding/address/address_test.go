@@ -3,6 +3,7 @@ package address
 import (
 	"testing"
 
+	"github.com/nspcc-dev/neo-go/pkg/encoding/base58"
 	"github.com/nspcc-dev/neo-go/pkg/util"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -44,6 +45,16 @@ func TestUint160DecodeBadPrefix(t *testing.T) {
 
 	_, err := StringToUint160(address)
 	require.Error(t, err)
+}
+
+func TestUint160DecodeBadLength(t *testing.T) {
+	for _, payload := range [][]byte{
+		{Prefix},
+		append([]byte{Prefix}, make([]byte, util.Uint160Size+1)...),
+	} {
+		_, err := StringToUint160(base58.CheckEncode(payload))
+		require.ErrorContains(t, err, "invalid address length")
+	}
 }
 
 func TestPrefixFirstLetter(t *testing.T) {

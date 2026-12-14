@@ -32,6 +32,9 @@ func StringToUint160(s string) (u util.Uint160, err error) {
 	if err != nil {
 		return u, err
 	}
+	if len(b) != util.Uint160Size+1 {
+		return u, errors.New("invalid address length")
+	}
 	if b[0] != Prefix {
 		return u, errors.New("wrong address prefix")
 	}
