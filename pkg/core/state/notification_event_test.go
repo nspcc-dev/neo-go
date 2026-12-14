@@ -95,6 +95,17 @@ func TestEncodeDecodeAppExecResult(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, bs, bs1)
 	})
+	t.Run("with invocations", func(t *testing.T) {
+		appExecResult := newAer()
+		si := stackitem.NewArray([]stackitem.Item{stackitem.NewBool(false)})
+		argBytes, err := stackitem.NewSerializationContext().Serialize(si, false)
+		require.NoError(t, err)
+		appExecResult.Invocations = []ContractInvocation{
+			*NewContractInvocation(random.Uint160(), "transfer", argBytes, 1),
+		}
+		testserdes.EncodeDecodeBinary(t, appExecResult, new(AppExecResult))
+		require.Equal(t, vmstate.Halt, appExecResult.VMState)
+	})
 	t.Run("invalid item type", func(t *testing.T) {
 		aer := newAer()
 		w := io.NewBufBinWriter()
