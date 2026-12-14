@@ -394,6 +394,72 @@ func TestStdLibEncodeDecode(t *testing.T) {
 	})
 }
 
+// TestStdLibBase64UrlCSharpCompat checks base64UrlEncode/base64UrlDecode against
+// the C# reference (Microsoft.IdentityModel.Tokens.Base64UrlEncoder): unpadded
+// URL-safe output, UTF-8 validated input, re-padding and strict trailing-bit
+// validation on decode, and U+FFFD replacement for invalid UTF-8 results.
+func TestStdLibBase64UrlCSharpCompat(t *testing.T) {
+	s := newStd()
+	ic := &interop.Context{VM: vm.New()}
+
+	t.Run("Encode/unpadded", func(t *testing.T) {
+		for _, tc := range []struct{ in, out string }{
+			{"a", "YQ"},
+			{"ab", "YWI"},
+			{"abc", "YWJj"},
+		} {
+			actual := s.base64UrlEncode(ic, []stackitem.Item{stackitem.Make(tc.in)})
+			require.Equal(t, stackitem.Make(tc.out), actual)
+		}
+	})
+	t.Run("Encode/url-alphabet", func(t *testing.T) {
+		// ">>>" and ">>?" produce the 62nd/63rd base64 digits, which are
+		// '+'/'/' in standard base64 but '-'/'_' in base64url.
+		for _, tc := range []struct{ in, out string }{
+			{">>>", "Pj4-"},
+			{">>?", "Pj4_"},
+		} {
+			actual := s.base64UrlEncode(ic, []stackitem.Item{stackitem.Make(tc.in)})
+			require.Equal(t, stackitem.Make(tc.out), actual)
+		}
+	})
+	t.Run("Encode/non-UTF8 faults", func(t *testing.T) {
+		require.Panics(t, func() {
+			_ = s.base64UrlEncode(ic, []stackitem.Item{stackitem.NewByteArray([]byte{0x00, 0xff, 0x80, 0x01})})
+		})
+	})
+	t.Run("Decode/accepts unpadded", func(t *testing.T) {
+		for _, in := range []string{"YQ", "YQ=", "YQ=="} {
+			actual := s.base64UrlDecode(ic, []stackitem.Item{stackitem.Make(in)})
+			require.Equal(t, stackitem.Make("a"), actual)
+		}
+	})
+	t.Run("Decode/trailing bits fault", func(t *testing.T) {
+		for _, in := range []string{"AR==", "YWJj-_=="} {
+			require.Panics(t, func() {
+				_ = s.base64UrlDecode(ic, []stackitem.Item{stackitem.Make(in)})
+			})
+		}
+	})
+	t.Run("Decode/length 1 mod 4 faults", func(t *testing.T) {
+		require.Panics(t, func() {
+			_ = s.base64UrlDecode(ic, []stackitem.Item{stackitem.Make("Y")})
+		})
+	})
+	t.Run("Decode/invalid UTF8 replaced", func(t *testing.T) {
+		// "_w" decodes to the single byte 0xff, which is not valid UTF-8 and is
+		// replaced by U+FFFD rather than faulting.
+		actual := s.base64UrlDecode(ic, []stackitem.Item{stackitem.Make("_w")})
+		require.Equal(t, stackitem.Make("\uFFFD"), actual)
+	})
+	t.Run("roundtrip", func(t *testing.T) {
+		const in = "Subject=test@example.com&Issuer=https://example.com"
+		encoded := s.base64UrlEncode(ic, []stackitem.Item{stackitem.Make(in)})
+		actual := s.base64UrlDecode(ic, []stackitem.Item{encoded})
+		require.Equal(t, stackitem.Make(in), actual)
+	})
+}
+
 func TestStdLibSerialize(t *testing.T) {
 	s := newStd()
 	ic := &interop.Context{VM: vm.New(), DAO: &dao.Simple{}}

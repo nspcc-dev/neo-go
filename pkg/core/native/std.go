@@ -353,20 +353,38 @@ func (s *Std) hexDecode(_ *interop.Context, args []stackitem.Item) stackitem.Ite
 }
 
 func (s *Std) base64UrlEncode(_ *interop.Context, args []stackitem.Item) stackitem.Item {
-	src := toLimitedBytes(args[0])
-	result := base64.URLEncoding.EncodeToString(src)
+	// C# Base64UrlEncode takes a string (UTF-8 validated) and encodes its UTF-8
+	// bytes without padding, ref. Microsoft.IdentityModel.Tokens.Base64UrlEncoder.
+	src := toLimitedString(args[0])
+	result := base64.RawURLEncoding.EncodeToString([]byte(src))
 
 	return stackitem.NewByteArray([]byte(result))
 }
 
 func (s *Std) base64UrlDecode(_ *interop.Context, args []stackitem.Item) stackitem.Item {
+	// C# Base64UrlDecode (Microsoft.IdentityModel.Tokens.Base64UrlEncoder.Decode)
+	// rejects lengths with remainder 1 mod 4, translates the URL-safe alphabet
+	// back to the standard one, re-pads to a multiple of 4 and decodes strictly
+	// (non-zero trailing bits are an error). The result is returned as a UTF-8
+	// string, with invalid sequences replaced by U+FFFD.
 	src := stripSpaces(toLimitedString(args[0]))
-	result, err := base64.URLEncoding.DecodeString(src)
+	src = strings.NewReplacer("\n", "", "\r", "").Replace(src)
+	if len(src)%4 == 1 {
+		panic(fmt.Errorf("base64UrlDecode: invalid base64url string length %d", len(src)))
+	}
+	src = strings.NewReplacer("-", "+", "_", "/").Replace(src)
+	switch len(src) % 4 {
+	case 2:
+		src += "=="
+	case 3:
+		src += "="
+	}
+	result, err := base64.StdEncoding.Strict().DecodeString(src)
 	if err != nil {
 		panic(err)
 	}
 
-	return stackitem.NewByteArray(result)
+	return stackitem.NewByteArray([]byte(strings.ToValidUTF8(string(result), "\uFFFD")))
 }
 
 func (s *Std) base58Encode(_ *interop.Context, args []stackitem.Item) stackitem.Item {
