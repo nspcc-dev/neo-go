@@ -67,7 +67,16 @@ func TestGetScriptHash(t *testing.T) {
 	require.NoError(t, GetEntryScriptHash(ic))
 	checkStack(t, ic.VM, scripts[0].h.BytesBE())
 	require.NoError(t, GetCallingScriptHash(ic))
-	checkStack(t, ic.VM, util.Uint160{}.BytesBE())
+	checkStack(t, ic.VM, stackitem.Null{})
+	require.NoError(t, GetExecutingScriptHash(ic))
+	checkStack(t, ic.VM, scripts[0].h.BytesBE())
+
+	ic.VM.Call(0)
+	require.Len(t, ic.VM.Istack(), 2)
+	require.NoError(t, GetEntryScriptHash(ic))
+	checkStack(t, ic.VM, scripts[0].h.BytesBE())
+	require.NoError(t, GetCallingScriptHash(ic))
+	checkStack(t, ic.VM, stackitem.Null{})
 	require.NoError(t, GetExecutingScriptHash(ic))
 	checkStack(t, ic.VM, scripts[0].h.BytesBE())
 

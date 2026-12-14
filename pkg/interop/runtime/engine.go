@@ -26,8 +26,8 @@ func GetExecutingScriptHash() interop.Hash160 {
 // GetCallingScriptHash returns script hash (160 bit in BE form represented
 // as 20-byte slice) of the contract that started the execution of the currently
 // running context (caller of current contract or function), so it's one level
-// above the GetExecutingScriptHash in the call stack. It uses
-// `System.Runtime.GetCallingScriptHash` syscall.
+// above the GetExecutingScriptHash in the call stack, or nil when invoked from
+// the entry context. It uses `System.Runtime.GetCallingScriptHash` syscall.
 func GetCallingScriptHash() interop.Hash160 {
 	return neogointernal.Syscall0("System.Runtime.GetCallingScriptHash").(interop.Hash160)
 }
