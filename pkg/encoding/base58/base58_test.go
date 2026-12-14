@@ -18,17 +18,27 @@ func TestCheckEncodeDecode(t *testing.T) {
 	assert.Nil(t, err)
 	assert.Equal(t, encoded, b58CsumEncoded)
 	assert.Equal(t, decoded, b58CsumDecoded)
+
+	emptyEncoded := CheckEncode([]byte{})
+	require.Equal(t, "3QJmnh", emptyEncoded)
+	emptyDecoded, err := CheckDecode(emptyEncoded)
+	require.NoError(t, err)
+	require.Empty(t, emptyDecoded)
 }
 
 func TestCheckDecodeFailures(t *testing.T) {
+	_, err := CheckDecode("")
+	assert.NotNil(t, err)
 	badbase58 := "BASE%*"
-	_, err := CheckDecode(badbase58)
+	_, err = CheckDecode(badbase58)
 	assert.NotNil(t, err)
 	shortbase58 := "THqY"
 	_, err = CheckDecode(shortbase58)
 	assert.NotNil(t, err)
 	badcsum := "KxhEDBQyyEFymvfJD96q8stMbJMbZUb6D1PmXqBWZDU2WvbvVs9A"
 	_, err = CheckDecode(badcsum)
+	assert.NotNil(t, err)
+	_, err = CheckDecode("3QJmn1")
 	assert.NotNil(t, err)
 }
 

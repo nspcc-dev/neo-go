@@ -49,6 +49,7 @@ func TestUint160DecodeBadPrefix(t *testing.T) {
 
 func TestUint160DecodeBadLength(t *testing.T) {
 	for _, payload := range [][]byte{
+		{},
 		{Prefix},
 		append([]byte{Prefix}, make([]byte, util.Uint160Size+1)...),
 	} {
