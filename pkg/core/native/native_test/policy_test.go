@@ -283,6 +283,7 @@ func TestPolicy_AttributeFee(t *testing.T) {
 
 	t.Run("set, not signed by committee", func(t *testing.T) {
 		randomInvoker.InvokeFail(t, "invalid committee signature", setName, byte(transaction.ConflictsT), 123)
+		randomInvoker.InvokeFail(t, "invalid committee signature", setName, byte(0x54), 10_0000_0001)
 	})
 	t.Run("get, unknown attribute", func(t *testing.T) {
 		randomInvoker.InvokeFail(t, "invalid attribute type: 84", getName, byte(0x54))
@@ -886,6 +887,8 @@ func TestPolicy_WhitelistContracts(t *testing.T) {
 	// Set: not signed by committee.
 	p1 := e.NewInvoker(nativehashes.PolicyContract, e.NewAccount(t))
 	p1.InvokeFail(t, "invalid committee signature", "setWhitelistFeeContract", nativehashes.StdLib, "base64Encode", 1, 0)
+	p1.InvokeFail(t, "invalid committee signature", "setWhitelistFeeContract", []byte{1}, "base64Encode", 1, 0)
+	p1.InvokeFail(t, "invalid committee signature", "setWhitelistFeeContract", nativehashes.StdLib, "base64Encode", 1, -1)
 
 	// Set: unknown contract.
 	p.InvokeFail(t, "not found: key not found", "setWhitelistFeeContract", util.Uint160{1, 2, 3}, "base64Encode", 1, 0)
@@ -1144,7 +1147,12 @@ func TestPolicy_ActivateHardfork(t *testing.T) {
 	c.AddNewBlock(t) // enable Huyao.
 
 	// Not signed by committee.
-	c.NewInvoker(nativehashes.PolicyContract, c.NewAccount(t)).InvokeFail(t, "invalid committee signature", "activateHardfork", "I", 1)
+	nonCommittee := c.NewInvoker(nativehashes.PolicyContract, c.NewAccount(t))
+	tx1 := nonCommittee.PrepareInvoke(t, "activateHardfork", "I", 1)
+	tx2 := nonCommittee.PrepareInvoke(t, "activateHardfork", "I", 0)
+	c.AddNewBlock(t, tx1, tx2)
+	c.CheckFault(t, tx1.Hash(), "invalid committee signature")
+	c.CheckFault(t, tx2.Hash(), "invalid committee signature")
 
 	// Non-active.
 	committeeInvoker.Invoke(t, stackitem.Null{}, "getHardforkActivationHeight", "Iara")

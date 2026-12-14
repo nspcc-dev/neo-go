@@ -185,6 +185,7 @@ func NewPolicy() *Policy {
 	desc = NewDescriptor("setExecFeeFactor", smartcontract.VoidType,
 		manifest.NewParameter("value", smartcontract.IntegerType))
 	md = NewMethodAndPrice(p.setExecFeeFactor, 1<<15, callflag.States)
+	md.CommitteeOnly = true
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("getStoragePrice", smartcontract.IntegerType)
@@ -194,6 +195,7 @@ func NewPolicy() *Policy {
 	desc = NewDescriptor("setStoragePrice", smartcontract.VoidType,
 		manifest.NewParameter("value", smartcontract.IntegerType))
 	md = NewMethodAndPrice(p.setStoragePrice, 1<<15, callflag.States)
+	md.CommitteeOnly = true
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("getAttributeFee", smartcontract.IntegerType,
@@ -210,35 +212,42 @@ func NewPolicy() *Policy {
 		manifest.NewParameter("attributeType", smartcontract.IntegerType),
 		manifest.NewParameter("value", smartcontract.IntegerType))
 	md = NewMethodAndPrice(p.setAttributeFeeV0, 1<<15, callflag.States, config.HFDefault, transaction.NotaryAssistedActivation)
+	md.CommitteeOnly = true
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("setAttributeFee", smartcontract.VoidType,
 		manifest.NewParameter("attributeType", smartcontract.IntegerType),
 		manifest.NewParameter("value", smartcontract.IntegerType))
 	md = NewMethodAndPrice(p.setAttributeFeeV1, 1<<15, callflag.States, transaction.NotaryAssistedActivation)
+	md.CommitteeOnly = true
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("setFeePerByte", smartcontract.VoidType,
 		manifest.NewParameter("value", smartcontract.IntegerType))
 	md = NewMethodAndPrice(p.setFeePerByte, 1<<15, callflag.States)
+	md.CommitteeOnly = true
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("blockAccount", smartcontract.BoolType,
 		manifest.NewParameter("account", smartcontract.Hash160Type))
 	md = NewMethodAndPriceDeferrable(p.blockAccountDeferrable, 1<<15, callflag.States, config.HFDefault, config.HFFaun)
+	md.CommitteeOnly = true
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("blockAccount", smartcontract.BoolType,
 		manifest.NewParameter("account", smartcontract.Hash160Type))
 	md = NewMethodAndPriceDeferrable(p.blockAccountDeferrable, 1<<15, callflag.States|callflag.AllowNotify, config.HFFaun)
+	md.CommitteeOnly = true
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("unblockAccount", smartcontract.BoolType,
 		manifest.NewParameter("account", smartcontract.Hash160Type))
 	md = NewMethodAndPrice(p.unblockAccountV0, 1<<15, callflag.States, config.HFDefault, config.HFIara)
+	md.CommitteeOnly = true
 	p.AddMethod(md, desc)
 
 	md = NewMethodAndPrice(p.unblockAccountV1, 1<<15, callflag.States|callflag.AllowNotify, config.HFIara)
+	md.CommitteeOnly = true
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("getMaxValidUntilBlockIncrement", smartcontract.IntegerType)
@@ -248,6 +257,7 @@ func NewPolicy() *Policy {
 	desc = NewDescriptor("setMaxValidUntilBlockIncrement", smartcontract.VoidType,
 		manifest.NewParameter("value", smartcontract.IntegerType))
 	md = NewMethodAndPrice(p.setMaxValidUntilBlockIncrement, 1<<15, callflag.States, config.HFEchidna)
+	md.CommitteeOnly = true
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("getMillisecondsPerBlock", smartcontract.IntegerType)
@@ -257,6 +267,7 @@ func NewPolicy() *Policy {
 	desc = NewDescriptor("setMillisecondsPerBlock", smartcontract.VoidType,
 		manifest.NewParameter("value", smartcontract.IntegerType))
 	md = NewMethodAndPrice(p.setMillisecondsPerBlock, 1<<15, callflag.States|callflag.AllowNotify, config.HFEchidna)
+	md.CommitteeOnly = true
 	p.AddMethod(md, desc)
 
 	eDesc := NewEventDescriptor("MillisecondsPerBlockChanged",
@@ -273,6 +284,7 @@ func NewPolicy() *Policy {
 	desc = NewDescriptor("setMaxTraceableBlocks", smartcontract.VoidType,
 		manifest.NewParameter("value", smartcontract.IntegerType))
 	md = NewMethodAndPrice(p.setMaxTraceableBlocks, 1<<15, callflag.States, config.HFEchidna)
+	md.CommitteeOnly = true
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("getBlockedAccounts", smartcontract.InteropInterfaceType)
@@ -289,6 +301,7 @@ func NewPolicy() *Policy {
 		manifest.NewParameter("argCount", smartcontract.IntegerType),
 		manifest.NewParameter("fixedFee", smartcontract.IntegerType))
 	md = NewMethodAndPrice(p.setWhitelistFeeContract, 1<<15, callflag.States|callflag.AllowNotify, config.HFFaun)
+	md.CommitteeOnly = true
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("removeWhitelistFeeContract", smartcontract.VoidType,
@@ -296,6 +309,7 @@ func NewPolicy() *Policy {
 		manifest.NewParameter("method", smartcontract.StringType),
 		manifest.NewParameter("argCount", smartcontract.IntegerType))
 	md = NewMethodAndPrice(p.removeWhitelistFeeContract, 1<<15, callflag.States|callflag.AllowNotify, config.HFFaun)
+	md.CommitteeOnly = true
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("getWhitelistFeeContracts", smartcontract.InteropInterfaceType)
@@ -330,12 +344,14 @@ func NewPolicy() *Policy {
 	desc = NewDescriptor("setTemporaryStorageMaxTTL", smartcontract.VoidType,
 		manifest.NewParameter("value", smartcontract.IntegerType))
 	md = NewMethodAndPrice(p.setTempStorageMaxTTL, 1<<15, callflag.States, config.HFHuyao)
+	md.CommitteeOnly = true
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("activateHardfork", smartcontract.VoidType,
 		manifest.NewParameter("hardfork", smartcontract.StringType),
 		manifest.NewParameter("activationDelay", smartcontract.IntegerType))
 	md = NewMethodAndPrice(p.activateHardfork, 1<<15, callflag.States|callflag.AllowNotify, config.HFHuyao)
+	md.CommitteeOnly = true
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("getHardforkActivationHeight", smartcontract.IntegerType,
@@ -607,9 +623,6 @@ func (p *Policy) setExecFeeFactor(ic *interop.Context, args []stackitem.Item) st
 	if value <= 0 || maxValue < value {
 		panic(fmt.Errorf("ExecFeeFactor must be between 1 and %d", maxExecFeeFactor))
 	}
-	if !p.NEO.CheckCommittee(ic) {
-		panic("invalid committee signature")
-	}
 	setIntWithKey(p.ID, ic.DAO, execFeeFactorKey, int64(value))
 	cache := ic.DAO.GetRWCache(p.ID).(*PolicyCache)
 	cache.execFeeFactor = value
@@ -658,9 +671,6 @@ func (p *Policy) setStoragePrice(ic *interop.Context, args []stackitem.Item) sta
 	value := toUint32(args[0])
 	if value <= 0 || maxStoragePrice < value {
 		panic(fmt.Errorf("StoragePrice must be between 1 and %d", maxStoragePrice))
-	}
-	if !p.NEO.CheckCommittee(ic) {
-		panic("invalid committee signature")
 	}
 	setIntWithKey(p.ID, ic.DAO, storagePriceKey, int64(value))
 	cache := ic.DAO.GetRWCache(p.ID).(*PolicyCache)
@@ -720,9 +730,6 @@ func (p *Policy) setAttributeFeeGeneric(ic *interop.Context, args []stackitem.It
 	if value > maxAttributeFee {
 		panic(fmt.Errorf("attribute value is out of range: %d", value))
 	}
-	if !p.NEO.CheckCommittee(ic) {
-		panic("invalid committee signature")
-	}
 	setIntWithKey(p.ID, ic.DAO, []byte{attributeFeePrefix, byte(t)}, int64(value))
 	cache := ic.DAO.GetRWCache(p.ID).(*PolicyCache)
 	cache.attributeFee[t] = value
@@ -735,9 +742,6 @@ func (p *Policy) setFeePerByte(ic *interop.Context, args []stackitem.Item) stack
 	if value < 0 || value > maxFeePerByte {
 		panic(fmt.Errorf("FeePerByte shouldn't be negative or greater than %d", maxFeePerByte))
 	}
-	if !p.NEO.CheckCommittee(ic) {
-		panic("invalid committee signature")
-	}
 	setIntWithKey(p.ID, ic.DAO, feePerByteKey, value)
 	cache := ic.DAO.GetRWCache(p.ID).(*PolicyCache)
 	cache.feePerByte = value
@@ -747,9 +751,6 @@ func (p *Policy) setFeePerByte(ic *interop.Context, args []stackitem.Item) stack
 // blockAccountDeferrable is a Policy contract method that adds the given account hash to the list
 // of blocked accounts.
 func (p *Policy) blockAccountDeferrable(ic *interop.Context, args []stackitem.Item, popArgsPushRes func(res stackitem.Item)) {
-	if !p.NEO.CheckCommittee(ic) {
-		panic("invalid committee signature")
-	}
 	hash := toUint160(args[0])
 	for i := range ic.Natives {
 		if ic.Natives[i].Metadata().Hash == hash {
@@ -819,9 +820,6 @@ func (p *Policy) unblockAccountV1(ic *interop.Context, args []stackitem.Item) st
 }
 
 func (p *Policy) unblockAccountGeneric(ic *interop.Context, args []stackitem.Item, emitEvent bool) stackitem.Item {
-	if !p.NEO.CheckCommittee(ic) {
-		panic("invalid committee signature")
-	}
 	hash := toUint160(args[0])
 	i, blocked := p.isBlockedInternal(ic.DAO.GetROCache(p.ID).(*PolicyCache), hash)
 	if !blocked {
@@ -870,9 +868,6 @@ func (p *Policy) setMaxValidUntilBlockIncrement(ic *interop.Context, args []stac
 	if value >= mtb {
 		panic(fmt.Errorf("MaxValidUntilBlockIncrement should be less than MaxTraceableBlocks %d, got %d", mtb, value))
 	}
-	if !p.NEO.CheckCommittee(ic) {
-		panic("invalid committee signature")
-	}
 	setIntWithKey(p.ID, ic.DAO, maxVUBIncrementKey, int64(value))
 	cache := ic.DAO.GetRWCache(p.ID).(*PolicyCache)
 	cache.maxVUBIncrement = value
@@ -894,9 +889,6 @@ func (p *Policy) setMillisecondsPerBlock(ic *interop.Context, args []stackitem.I
 	value := toUint32(args[0])
 	if value <= 0 || maxMillisecondsPerBlock < value {
 		panic(fmt.Errorf("MillisecondsPerBlock should be positive and not greater than %d, got %d", maxMillisecondsPerBlock, value))
-	}
-	if !p.NEO.CheckCommittee(ic) {
-		panic("invalid committee signature")
 	}
 	setIntWithKey(p.ID, ic.DAO, msPerBlockKey, int64(value))
 	cache := ic.DAO.GetRWCache(p.ID).(*PolicyCache)
@@ -937,9 +929,6 @@ func (p *Policy) setMaxTraceableBlocks(ic *interop.Context, args []stackitem.Ite
 	if value <= maxVUBInc {
 		panic(fmt.Errorf("MaxTraceableBlocks should be larger than MaxValidUntilBlockIncrement %d, got %d", maxVUBInc, value))
 	}
-	if !p.NEO.CheckCommittee(ic) {
-		panic("invalid committee signature")
-	}
 
 	setIntWithKey(p.ID, ic.DAO, MaxTraceableBlocksKey, int64(value))
 	cache := ic.DAO.GetRWCache(p.ID).(*PolicyCache)
@@ -958,9 +947,6 @@ func (p *Policy) setTempStorageMaxTTL(ic *interop.Context, args []stackitem.Item
 	value := toUint64(args[0])
 	if value > maxTmpStorageMaxTTL {
 		panic(fmt.Errorf("TemporaryStorageMaxTTL should not be greater than %d, got %d", maxTmpStorageMaxTTL, value))
-	}
-	if !p.NEO.CheckCommittee(ic) {
-		panic("invalid committee signature")
 	}
 
 	setIntWithKey(p.ID, ic.DAO, tempStorageMaxTTLKey, int64(value))
@@ -1032,9 +1018,6 @@ func (p *Policy) CleanWhitelist(ic *interop.Context, h util.Uint160) error {
 }
 
 func (p *Policy) removeWhitelistFeeContract(ic *interop.Context, args []stackitem.Item) stackitem.Item {
-	if !p.NEO.CheckCommittee(ic) {
-		panic("invalid committee signature")
-	}
 	h := toUint160(args[0])
 	method := toString(args[1])
 	argCnt := int(toInt64(args[2]))
@@ -1080,9 +1063,6 @@ func (p *Policy) setWhitelistFeeContract(ic *interop.Context, args []stackitem.I
 	fee := toInt64(args[3])
 	if fee < 0 {
 		panic(fmt.Errorf("fee should be positive, got %d", fee))
-	}
-	if !p.NEO.CheckCommittee(ic) {
-		panic("invalid committee signature")
 	}
 
 	cs, err := ic.GetContract(h)
@@ -1206,11 +1186,6 @@ func (p *Policy) activateHardfork(ic *interop.Context, args []stackitem.Item) st
 		panic("hardfork activation delay must be positive")
 	}
 
-	// Check committee prior to hardfork parsing since the node will be stopped
-	// in case of unknown hardfork.
-	if !p.NEO.CheckCommittee(ic) {
-		panic("invalid committee signature")
-	}
 	f, ok := config.ParseHardfork(hf)
 	if !ok {
 		panic(fmt.Errorf("%w: %s", ErrUnknownHardfork, hf))

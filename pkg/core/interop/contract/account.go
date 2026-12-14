@@ -30,6 +30,9 @@ func CreateMultisigAccount(ic *interop.Context) error {
 		return errors.New("m is out of int32 range")
 	}
 	arr := ic.VM.Estack().Pop().Array()
+	if m64 < 1 || m64 > int64(len(arr)) || len(arr) > smartcontract.MaxMultiSigRedeemScriptKeys {
+		return fmt.Errorf("invalid multisig parameters: m=%d, public keys count=%d", m64, len(arr))
+	}
 	rawPubs := make([][]byte, len(arr))
 	for i, pk := range arr {
 		b, err := pk.TryBytes()
@@ -37,9 +40,6 @@ func CreateMultisigAccount(ic *interop.Context) error {
 			return fmt.Errorf("failed to retrieve public key bytes: %w", err)
 		}
 		rawPubs[i] = b
-	}
-	if m64 < 1 || m64 > int64(len(rawPubs)) || len(rawPubs) > smartcontract.MaxMultiSigRedeemScriptKeys {
-		return fmt.Errorf("invalid multisig parameters: m=%d, public keys count=%d", m64, len(rawPubs))
 	}
 	if ic.IsHardforkEnabled(config.HFHuyao) {
 		if err := ic.VM.AddFemtoGas(ic.BaseExecFee() * CreateMultisigAccountPricePerKey * int64(len(rawPubs))); err != nil {
