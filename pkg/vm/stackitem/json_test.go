@@ -219,6 +219,13 @@ func TestToJSONCornerCases(t *testing.T) {
 		m.Add(Make([]byte{0xe9}), Make(true))
 		testToJSON(t, ErrInvalidValue, m)
 	})
+	t.Run("non-ByteString Map key", func(t *testing.T) {
+		for _, key := range []Item{Make(42), Make(true)} {
+			m := NewMap()
+			m.Add(key, Make(1))
+			testToJSON(t, ErrInvalidType, m)
+		}
+	})
 	t.Run("circular reference", func(t *testing.T) {
 		m := NewMap()
 		m.Add(Make("one"), Make(true))
