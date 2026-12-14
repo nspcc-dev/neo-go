@@ -675,6 +675,9 @@ func TestStringSplit(t *testing.T) {
 
 	check(t, []string{"abc"}, "abc", "", nil)
 	check(t, []string{"abc"}, "abc", "", true)
+	check(t, []string{""}, "", "", nil)
+	check(t, []string{""}, "", "", false)
+	check(t, []string{}, "", "", true)
 	check(t, []string{"a", "c", "", "", "d"}, "abcbbbd", "b", nil)
 	check(t, []string{"a", "c", "", "", "d"}, "abcbbbd", "b", false)
 	check(t, []string{"a", "c", "d"}, "abcbbbd", "b", true)

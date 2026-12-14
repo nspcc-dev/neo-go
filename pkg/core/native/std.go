@@ -476,7 +476,10 @@ func (s *Std) stringSplitAux(str, sep string, removeEmpty bool) []stackitem.Item
 	var result []stackitem.Item
 
 	if len(sep) == 0 { // C# compat, Go library splits by characters in this case.
-		return append(result, stackitem.Make(str))
+		if !removeEmpty || len(str) != 0 {
+			result = append(result, stackitem.Make(str))
+		}
+		return result
 	}
 
 	for s := range strings.SplitSeq(str, sep) {
