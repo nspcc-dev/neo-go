@@ -1615,10 +1615,11 @@ func (v *VM) execute(ctx *Context, op opcode.Opcode, parameter []byte) (pricePar
 		switch t := obj.value.(type) {
 		// Struct and Array items have their underlying value as []Item.
 		case *stackitem.Array, *stackitem.Struct:
-			index := toInt(key.BigInt())
 			arr := t.Value().([]stackitem.Item)
-			if index < 0 || index >= len(arr) {
-				msg := fmt.Sprintf("The value %d is out of range.", index)
+			keyBig := key.BigInt()
+			index, ok := toIndex(keyBig, len(arr))
+			if !ok {
+				msg := fmt.Sprintf("The value %s is out of range.", keyBig.String())
 				r2 := v.refs
 				refsDelta := v.throw(stackitem.NewByteArray([]byte(msg)))
 				priceParams = &OpcodePriceParams{RefsDelta: int(r1-r2) + refsDelta}
@@ -1635,10 +1636,11 @@ func (v *VM) execute(ctx *Context, op opcode.Opcode, parameter []byte) (pricePar
 			}
 			item = t.Value().([]stackitem.MapElement)[i].Value
 		default:
-			index := toInt(key.BigInt())
 			arr := obj.Bytes()
-			if index < 0 || index >= len(arr) {
-				msg := fmt.Sprintf("The value %d is out of range.", index)
+			keyBig := key.BigInt()
+			index, ok := toIndex(keyBig, len(arr))
+			if !ok {
+				msg := fmt.Sprintf("The value %s is out of range.", keyBig.String())
 				r2 := v.refs
 				refsDelta := v.throw(stackitem.NewByteArray([]byte(msg)))
 				priceParams = &OpcodePriceParams{RefsDelta: int(r1-r2) + refsDelta}
@@ -1669,9 +1671,10 @@ func (v *VM) execute(ctx *Context, op opcode.Opcode, parameter []byte) (pricePar
 		// Struct and Array items have their underlying value as []Item.
 		case *stackitem.Array, *stackitem.Struct:
 			arr := t.Value().([]stackitem.Item)
-			index := toInt(key.BigInt())
-			if index < 0 || index >= len(arr) {
-				msg := fmt.Sprintf("The value %d is out of range.", index)
+			keyBig := key.BigInt()
+			index, ok := toIndex(keyBig, len(arr))
+			if !ok {
+				msg := fmt.Sprintf("The value %s is out of range.", keyBig.String())
 				v.refs.Remove(cloned)
 				r4 := v.refs
 				refsDelta := v.throw(stackitem.NewByteArray([]byte(msg)))
@@ -1705,9 +1708,10 @@ func (v *VM) execute(ctx *Context, op opcode.Opcode, parameter []byte) (pricePar
 
 		case *stackitem.Buffer:
 			v.refs.Remove(cloned)
-			index := toInt(key.BigInt())
-			if index < 0 || index >= t.Len() {
-				msg := fmt.Sprintf("The value %d is out of range.", index)
+			keyBig := key.BigInt()
+			index, ok := toIndex(keyBig, t.Len())
+			if !ok {
+				msg := fmt.Sprintf("The value %s is out of range.", keyBig.String())
 				r4 := v.refs
 				refsDelta := v.throw(stackitem.NewByteArray([]byte(msg)))
 				priceParams = &OpcodePriceParams{RefsDelta: int(r1-r2) + int(r3-r2) + int(r3-r4) + refsDelta, NClonedItems: nClonedItems}
@@ -2518,4 +2522,13 @@ func toInt(i *big.Int) int {
 		panic("not an int32")
 	}
 	return int(n)
+}
+
+// toIndex converts key to an index into a collection of the given length and
+// reports whether it is in range.
+func toIndex(key *big.Int, length int) (int, bool) {
+	if key.Sign() < 0 || key.Cmp(big.NewInt(int64(length))) >= 0 {
+		return 0, false
+	}
+	return toInt(key), true
 }

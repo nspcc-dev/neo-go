@@ -1537,16 +1537,29 @@ func TestPICKITEM(t *testing.T) {
 			stackitem.NewBuffer([]byte{}),
 			stackitem.NewByteArray([]byte{}),
 		}
+		hugeIndex := new(big.Int).Lsh(big.NewInt(1), 64)
 		for _, item := range items {
 			t.Run(item.String()+", negative", getTestFuncForVM(tryProg,
 				fmt.Sprintf("The value %d is out of range.", math.MinInt32),
 				item, math.MinInt32))
-			t.Run(item.String()+", very big index",
-				getTestFuncForVM(tryProg, nil, item, int64(math.MaxInt32)+1))
+			t.Run(item.String()+", very negative index", getTestFuncForVM(tryProg,
+				fmt.Sprintf("The value %d is out of range.", int64(math.MinInt32)-1),
+				item, int64(math.MinInt32)-1))
+			t.Run(item.String()+", very big index", getTestFuncForVM(tryProg,
+				fmt.Sprintf("The value %d is out of range.", int64(math.MaxInt32)+1),
+				item, int64(math.MaxInt32)+1))
+			t.Run(item.String()+", beyond int64 index", getTestFuncForVM(tryProg,
+				fmt.Sprintf("The value %s is out of range.", hugeIndex.String()),
+				item, hugeIndex))
 		}
 
 		m := stackitem.NewMap()
 		t.Run("Map, missing key", getTestFuncForVM(tryProg, "Key not found in Map", m, 1))
+		t.Run("big index script", func(t *testing.T) { // ref. https://github.com/nspcc-dev/neo-go/pull/4570#issue-6994088653.
+			script, err := hex.DecodeString("3b1100c2030000008000000000ce403d0e450c06434155474854403d0240")
+			require.NoError(t, err)
+			runWithArgs(t, script, "CAUGHT")
+		})
 	})
 }
 
@@ -1610,11 +1623,19 @@ func TestSETITEMBuffer(t *testing.T) {
 		tryProg := getTRYProgram(
 			[]byte{byte(opcode.SETITEM), byte(opcode.PUSH12), byte(opcode.RET)},
 			[]byte{byte(opcode.RET)}, nil)
+		hugeIndex := new(big.Int).Lsh(big.NewInt(1), 64)
 		t.Run("negative index", getTestFuncForVM(tryProg,
 			fmt.Sprintf("The value %d is out of range.", math.MinInt32),
 			stackitem.NewBuffer([]byte{0, 1, 2}), math.MinInt32, 0))
+		t.Run("very negative index", getTestFuncForVM(tryProg,
+			fmt.Sprintf("The value %d is out of range.", int64(math.MinInt32)-1),
+			stackitem.NewBuffer([]byte{0, 1, 2}), int64(math.MinInt32)-1, 0))
 		t.Run("very big index", getTestFuncForVM(tryProg,
-			nil, stackitem.NewBuffer([]byte{0, 1, 2}), int64(math.MaxInt32)+1, 0))
+			fmt.Sprintf("The value %d is out of range.", int64(math.MaxInt32)+1),
+			stackitem.NewBuffer([]byte{0, 1, 2}), int64(math.MaxInt32)+1, 0))
+		t.Run("beyond int64 index", getTestFuncForVM(tryProg,
+			fmt.Sprintf("The value %s is out of range.", hugeIndex.String()),
+			stackitem.NewBuffer([]byte{0, 1, 2}), hugeIndex, 0))
 	})
 }
 
@@ -1627,11 +1648,19 @@ func TestSETITEMArray(t *testing.T) {
 		expected := stackitem.NewArray([]stackitem.Item{stackitem.Make(12), stackitem.Make(42)})
 		runWithArgs(t, tryProg, expected, arr, arr, 1, 42)
 	})
+	hugeIndex := new(big.Int).Lsh(big.NewInt(1), 64)
 	t.Run("negative index", getTestFuncForVM(tryProg,
 		fmt.Sprintf("The value %d is out of range.", math.MinInt32),
 		[]stackitem.Item{}, math.MinInt32, 42))
+	t.Run("very negative index", getTestFuncForVM(tryProg,
+		fmt.Sprintf("The value %d is out of range.", int64(math.MinInt32)-1),
+		[]stackitem.Item{}, int64(math.MinInt32)-1, 42))
 	t.Run("very big index", getTestFuncForVM(tryProg,
-		nil, []stackitem.Item{}, int64(math.MaxInt32)+1, 0))
+		fmt.Sprintf("The value %d is out of range.", int64(math.MaxInt32)+1),
+		[]stackitem.Item{}, int64(math.MaxInt32)+1, 0))
+	t.Run("beyond int64 index", getTestFuncForVM(tryProg,
+		fmt.Sprintf("The value %s is out of range.", hugeIndex.String()),
+		[]stackitem.Item{}, hugeIndex, 0))
 }
 
 func TestSETITEMMap(t *testing.T) {
