@@ -456,9 +456,13 @@ func TestStdLibBase64UrlCSharpCompat(t *testing.T) {
 	})
 	t.Run("Decode/standard alphabet", func(t *testing.T) {
 		// A valid standard base64 string (with complete padding) is accepted too.
-		for in, out := range map[string]string{"Pj4+": ">>>", "Pj4+YQ==": ">>>a"} {
+		for in, out := range map[string]string{
+			"Pj4+":         ">>>",
+			"Pj4+YQ==":     ">>>a",
+			"Pj4+    YQ==": ">>>a",
+		} {
 			actual := s.base64UrlDecode(ic, []stackitem.Item{stackitem.Make(in)})
-			require.Equal(t, stackitem.Make(out), actual)
+			require.Equal(t, stackitem.Make(out), actual, in)
 		}
 	})
 	t.Run("Decode/mixed or unpadded standard alphabet faults", func(t *testing.T) {
@@ -472,9 +476,15 @@ func TestStdLibBase64UrlCSharpCompat(t *testing.T) {
 	})
 	t.Run("Decode/percent padding", func(t *testing.T) {
 		// .NET treats '%' like '=' padding.
-		for in, out := range map[string]string{"YQ%": "a", "YQ%%": "a", "YWI%": "ab"} {
+		for in, out := range map[string]string{
+			"YQ%":  "a",
+			"YQ%%": "a",
+			"YQ=%": "a",
+			"YQ%=": "a",
+			"YWI%": "ab",
+		} {
 			actual := s.base64UrlDecode(ic, []stackitem.Item{stackitem.Make(in)})
-			require.Equal(t, stackitem.Make(out), actual)
+			require.Equal(t, stackitem.Make(out), actual, in)
 		}
 	})
 	t.Run("Decode/whitespace", func(t *testing.T) {
@@ -482,9 +492,22 @@ func TestStdLibBase64UrlCSharpCompat(t *testing.T) {
 			actual := s.base64UrlDecode(ic, []stackitem.Item{stackitem.Make(in)})
 			require.Equal(t, stackitem.Make("a"), actual, in)
 		}
-		require.Panics(t, func() {
-			_ = s.base64UrlDecode(ic, []stackitem.Item{stackitem.Make("\vYQ")})
-		})
+		for _, in := range []string{"\vYQ", "Pj4+ YQ==", "Pj4+  YQ==", "Pj4+YQ\t==", " Pj4+"} {
+			require.Panics(t, func() {
+				_ = s.base64UrlDecode(ic, []stackitem.Item{stackitem.Make(in)})
+			}, in)
+		}
+	})
+	t.Run("Decode/empty and padding-only", func(t *testing.T) {
+		for _, in := range []string{"", "  "} {
+			actual := s.base64UrlDecode(ic, []stackitem.Item{stackitem.Make(in)})
+			require.Equal(t, stackitem.Make(""), actual, in)
+		}
+		for _, in := range []string{"=", "==", "%"} {
+			require.Panics(t, func() {
+				_ = s.base64UrlDecode(ic, []stackitem.Item{stackitem.Make(in)})
+			}, in)
+		}
 	})
 	t.Run("Decode/invalid UTF8 replaced", func(t *testing.T) {
 		// Every maximal ill-formed subsequence is replaced by a single
