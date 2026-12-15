@@ -57,7 +57,7 @@ var ErrTooDeep = errors.New("too deep")
 //	Bool -> bool
 //	Null -> null
 //	Array, Struct -> array
-//	Map -> map with keys as UTF-8 bytes
+//	Map -> map with ByteArray keys as UTF-8 bytes
 func ToJSON(item Item) ([]byte, error) {
 	seen := make(map[Item]sliceNoPointer, typicalNumOfItems)
 	return toJSON(nil, seen, item)
@@ -117,8 +117,10 @@ func toJSON(data []byte, seen map[Item]sliceNoPointer, item Item) ([]byte, error
 		seen[item] = sliceNoPointer{}
 		data = append(data, '{')
 		for i := range it.value {
-			// map key can always be converted to []byte
-			// but are not always a valid UTF-8.
+			if _, ok := it.value[i].Key.(*ByteArray); !ok { // C# compat.
+				return nil, fmt.Errorf("%w: key is not a ByteString", ErrInvalidType)
+			}
+			// Map keys are not always valid UTF-8.
 			raw, err := itemToJSONString(it.value[i].Key)
 			if err != nil {
 				return nil, err

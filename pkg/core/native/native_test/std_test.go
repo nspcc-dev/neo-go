@@ -128,8 +128,31 @@ func TestStd_JSONSerialize_CircularReference_Compat(t *testing.T) {
 	})
 	t.Run("map", func(t *testing.T) {
 		buf := io.NewBufBinWriter()
-		emit.Opcodes(buf.BinWriter, opcode.NEWMAP, opcode.DUP, opcode.DUP, opcode.PUSH1, opcode.SWAP, opcode.SETITEM, opcode.PUSH1, opcode.PACK)
+		emit.Opcodes(buf.BinWriter, opcode.NEWMAP, opcode.DUP, opcode.DUP)
+		emit.String(buf.BinWriter, "k")
+		emit.Opcodes(buf.BinWriter, opcode.SWAP, opcode.SETITEM, opcode.PUSH1, opcode.PACK)
 		emit.AppCallNoArgs(buf.BinWriter, nativehashes.StdLib, "jsonSerialize", callflag.All)
 		e.InvokeScriptCheckFAULT(t, buf.Bytes(), []neotest.Signer{acc}, "recursive item")
 	})
+}
+
+func TestStd_JSONSerialize_NonByteStringKey_Compat(t *testing.T) {
+	bc, acc := chain.NewSingle(t)
+	e := neotest.NewExecutor(t, bc, acc, acc)
+
+	for _, tc := range []struct {
+		name string
+		key  opcode.Opcode
+	}{
+		{"integer", opcode.PUSH1},
+		{"boolean true", opcode.PUSHT},
+		{"boolean false", opcode.PUSHF},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			buf := io.NewBufBinWriter()
+			emit.Opcodes(buf.BinWriter, opcode.NEWMAP, opcode.DUP, tc.key, opcode.PUSH1, opcode.SETITEM, opcode.PUSH1, opcode.PACK)
+			emit.AppCallNoArgs(buf.BinWriter, nativehashes.StdLib, "jsonSerialize", callflag.All)
+			e.InvokeScriptCheckFAULT(t, buf.Bytes(), []neotest.Signer{acc}, "invalid type: key is not a ByteString")
+		})
+	}
 }
