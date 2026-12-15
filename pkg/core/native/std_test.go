@@ -442,6 +442,13 @@ func TestStdLibBase64UrlCSharpCompat(t *testing.T) {
 			})
 		}
 	})
+	t.Run("Decode/over-padded faults", func(t *testing.T) {
+		for _, in := range []string{"YQ====", "YWI=="} {
+			require.Panics(t, func() {
+				_ = s.base64UrlDecode(ic, []stackitem.Item{stackitem.Make(in)})
+			}, in)
+		}
+	})
 	t.Run("Decode/length 1 mod 4 faults", func(t *testing.T) {
 		require.Panics(t, func() {
 			_ = s.base64UrlDecode(ic, []stackitem.Item{stackitem.Make("Y")})
@@ -457,7 +464,7 @@ func TestStdLibBase64UrlCSharpCompat(t *testing.T) {
 	t.Run("Decode/mixed or unpadded standard alphabet faults", func(t *testing.T) {
 		// Only the URL-safe alphabet may be unpadded or mixed with the
 		// standard one.
-		for _, in := range []string{"Pj4-Pj4+", "Pj4+YQ", "+A"} {
+		for _, in := range []string{"Pj4-Pj4+", "Pj4+YQ", "Pj4+YQ=", "+w"} {
 			require.Panics(t, func() {
 				_ = s.base64UrlDecode(ic, []stackitem.Item{stackitem.Make(in)})
 			}, in)
@@ -484,9 +491,13 @@ func TestStdLibBase64UrlCSharpCompat(t *testing.T) {
 		// U+FFFD, like Encoding.UTF8.GetString does.
 		for in, out := range map[string]string{
 			"_w":   "\uFFFD",             // ff
+			"____": "\uFFFD\uFFFD\uFFFD", // ff ff ff
 			"4oI":  "\uFFFD",             // e2 82 (truncated sequence)
+			"4oJh": "\uFFFDa",            // e2 82 61
+			"8JCA": "\uFFFD",             // f0 90 80 (truncated sequence)
 			"wyg":  "\uFFFD(",            // c3 28
-			"-_-_": "\uFFFD\uFFFD\uFFFD", // fb fb fb
+			"-_-_": "\uFFFD\uFFFD\uFFFD", // ff ef fe
+			"7aCA": "\uFFFD\uFFFD\uFFFD", // ed a0 80 (surrogate)
 			"gIA":  "\uFFFD\uFFFD",       // 80 80
 		} {
 			actual := s.base64UrlDecode(ic, []stackitem.Item{stackitem.Make(in)})

@@ -36,7 +36,7 @@ const stdMaxInputLength = 1024
 var (
 	// ErrInvalidBase is returned when the base is invalid.
 	ErrInvalidBase = errors.New("invalid base")
-	// ErrInvalidFormat is returned when the string is not a number.
+	// ErrInvalidFormat is returned when an input string has an invalid format.
 	ErrInvalidFormat = errors.New("invalid format")
 	// ErrTooBigInput is returned when the input exceeds the size limit.
 	ErrTooBigInput = errors.New("input is too big")
@@ -353,8 +353,7 @@ func (s *Std) hexDecode(_ *interop.Context, args []stackitem.Item) stackitem.Ite
 }
 
 func (s *Std) base64UrlEncode(_ *interop.Context, args []stackitem.Item) stackitem.Item {
-	// C# Base64UrlEncode takes a string (UTF-8 validated) and encodes its UTF-8
-	// bytes without padding, ref. Microsoft.IdentityModel.Tokens.Base64UrlEncoder.
+	// C# Base64UrlEncoder.Encode takes a UTF-8 string and emits no padding.
 	src := toLimitedString(args[0])
 	result := base64.RawURLEncoding.EncodeToString([]byte(src))
 
@@ -375,11 +374,11 @@ var (
 	base64stdVariant = base64Variant{[2]byte{'+', '/'}, "=", true}
 )
 
-// base64DecodeStrict decodes s in the given variant the way the .NET
-// System.Buffers.Text.Base64/Base64Url decoders do: whitespace (space, tab,
-// CR, LF) is ignored, the padding is either optional or complete depending on
-// the variant, and the trailing bits of the last quantum must be zero. It
-// reports false if s is not a valid encoding in this variant.
+// base64DecodeStrict decodes s in the given variant like the .NET
+// System.Buffers.Text.Base64/Base64Url decoders: whitespace (space, tab, CR,
+// LF) is ignored, the padding is optional or complete depending on the variant
+// and the trailing bits of the last quantum must be zero. It reports false if s
+// is not a valid encoding in this variant.
 func base64DecodeStrict(s string, v base64Variant) ([]byte, bool) {
 	digits := make([]byte, 0, len(s))
 	pads := 0
@@ -492,19 +491,13 @@ func replaceInvalidUTF8(b []byte) string {
 }
 
 func (s *Std) base64UrlDecode(_ *interop.Context, args []stackitem.Item) stackitem.Item {
-	// C# Base64UrlDecode (Microsoft.IdentityModel.Tokens.Base64UrlEncoder.Decode)
-	// first tries the strict base64url decoder (URL-safe alphabet, '=' or '%'
-	// padding), and if the input is a valid standard base64 string (with '+'
-	// and '/' digits and complete '=' padding), falls back to the standard one.
-	// Both ignore whitespace and reject non-zero trailing bits. The result is
-	// returned as a UTF-8 string, with invalid sequences replaced by U+FFFD.
 	src := toLimitedString(args[0])
 	result, ok := base64DecodeStrict(src, base64urlVariant)
 	if !ok && len(src)%4 == 0 {
 		result, ok = base64DecodeStrict(src, base64stdVariant)
 	}
 	if !ok {
-		panic(fmt.Errorf("base64UrlDecode: invalid base64url string %q", src))
+		panic(ErrInvalidFormat)
 	}
 
 	return stackitem.NewByteArray([]byte(replaceInvalidUTF8(result)))
