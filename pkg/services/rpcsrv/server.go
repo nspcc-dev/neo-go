@@ -1753,7 +1753,9 @@ func (s *Server) findStates(ps params.Params) (any, *neorpc.Error) {
 		if err != nil {
 			return nil, neorpc.WrapErrorWithData(neorpc.ErrInvalidParams, fmt.Sprintf("invalid count: %s", err))
 		}
-		count = min(count, s.config.MaxFindResultItems)
+		if count <= 0 || count > s.config.MaxFindResultItems {
+			count = s.config.MaxFindResultItems
+		}
 	}
 	cs, respErr := s.getHistoricalContractState(root, csHash)
 	if respErr != nil {
