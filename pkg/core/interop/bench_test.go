@@ -637,6 +637,16 @@ func BenchmarkGetCallingScriptHash(b *testing.B) {
 	jmpPos := w.Len()
 	emit.Instruction(w.BinWriter, opcode.JMP, []byte{byte(-jmpPos)})
 	require.NoError(b, w.Err)
+	inner := w.Bytes()
+
+	// Run the loop in a non-entry context so GetCallingScriptHash allocates and
+	// pushes a ByteArray instead of taking the entry-context Null fast path.
+	w = io.NewBufBinWriter()
+	emit.Opcodes(w.BinWriter, opcode.NEWARRAY0)
+	emit.Int(w.BinWriter, int64(callflag.NoneFlag))
+	emit.Bytes(w.BinWriter, inner)
+	emit.Syscall(w.BinWriter, interopnames.SystemRuntimeLoadScript)
+	require.NoError(b, w.Err)
 
 	benchInteropLoop(b, newBenchExecutor(b), w.Bytes(), nil)
 }

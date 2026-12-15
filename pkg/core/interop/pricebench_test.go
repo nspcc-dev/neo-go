@@ -718,7 +718,12 @@ func genGetAddressVersion(t *testing.T, chain *core.Blockchain, nopNs float64) f
 
 func genGetCallingScriptHash(t *testing.T, chain *core.Blockchain, nopNs float64) float64 {
 	ns := measureNsPerOp(t, func(b *testing.B) {
-		benchInterop(b, chain, nil, benchCase{
+		ic := newPriceContext(b, chain, nil)
+		// Load a caller and callee so GetCallingScriptHash runs in a non-entry
+		// context and measures the ByteArray path instead of the Null fast path.
+		ic.VM.LoadScript(nil)
+		ic.VM.LoadScript(nil)
+		benchInterop(b, chain, ic, benchCase{
 			f:        runtime.GetCallingScriptHash,
 			numToPop: 1,
 		}, nil)

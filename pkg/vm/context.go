@@ -176,7 +176,13 @@ func (v *VM) getContextScriptHash(n int) util.Uint160 {
 // IsCalledByEntry checks parent script contexts and return true if the current one
 // is an entry script (the first loaded into the VM) or one called by it.
 func (c *Context) IsCalledByEntry() bool {
-	return c.sc.callingContext == nil || c.sc.callingContext.callingContext == nil
+	return c.IsEntry() || c.sc.callingContext.callingContext == nil
+}
+
+// IsEntry reports whether c is the entry context, i.e. the first script loaded
+// into the VM. The entry context has no calling context.
+func (c *Context) IsEntry() bool {
+	return c.sc.callingContext == nil
 }
 
 // PushContextScriptHash pushes the script hash of the

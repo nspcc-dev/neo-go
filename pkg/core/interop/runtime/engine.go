@@ -38,7 +38,12 @@ func GetExecutingScriptHash(ic *interop.Context) error {
 // While Executing and Entry script hashes are always valid for non-native contracts,
 // Calling hash is set explicitly when native contracts are used, because when switching from
 // one native to another, no operations are performed on invocation stack.
+// Null is pushed when invoked from the entry context.
 func GetCallingScriptHash(ic *interop.Context) error {
+	if ic.VM.Context().IsEntry() {
+		ic.VM.Estack().PushItem(stackitem.Null{})
+		return nil
+	}
 	h := ic.VM.GetCallingScriptHash()
 	ic.VM.Estack().PushItem(stackitem.NewByteArray(h.BytesBE()))
 	return nil
