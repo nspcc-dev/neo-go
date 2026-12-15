@@ -210,6 +210,12 @@ func TestStdLibEncodeDecode(t *testing.T) {
 		})
 		require.Equal(t, stackitem.Make(encoded64), actual)
 	})
+	t.Run("Encode64/empty", func(t *testing.T) {
+		require.NotPanics(t, func() {
+			actual = s.base64Encode(ic, []stackitem.Item{stackitem.Make([]byte{})})
+		})
+		require.Equal(t, stackitem.Make(""), actual)
+	})
 	t.Run("Encode64/error", func(t *testing.T) {
 		require.PanicsWithError(t, "input is too big: 1025 vs 1024",
 			func() { s.base64Encode(ic, bigInputArgs) })
@@ -219,6 +225,12 @@ func TestStdLibEncodeDecode(t *testing.T) {
 			actual = s.base64UrlEncode(ic, []stackitem.Item{stackitem.Make(originalUrl)})
 		})
 		require.Equal(t, stackitem.Make(encoded64Url), actual)
+	})
+	t.Run("Encode64Url/empty", func(t *testing.T) {
+		require.NotPanics(t, func() {
+			actual = s.base64UrlEncode(ic, []stackitem.Item{stackitem.Make("")})
+		})
+		require.Equal(t, stackitem.Make(""), actual)
 	})
 	t.Run("Encode64Url/error", func(t *testing.T) {
 		require.PanicsWithError(t, "input is too big: 1025 vs 1024",
@@ -230,6 +242,12 @@ func TestStdLibEncodeDecode(t *testing.T) {
 		})
 		require.Equal(t, stackitem.Make(encoded58), actual)
 	})
+	t.Run("Encode58/empty", func(t *testing.T) {
+		require.NotPanics(t, func() {
+			actual = s.base58Encode(ic, []stackitem.Item{stackitem.Make([]byte{})})
+		})
+		require.Equal(t, stackitem.Make(""), actual)
+	})
 	t.Run("Encode58/error", func(t *testing.T) {
 		require.PanicsWithError(t, "input is too big: 1025 vs 1024",
 			func() { s.base58Encode(ic, bigInputArgs) })
@@ -240,6 +258,12 @@ func TestStdLibEncodeDecode(t *testing.T) {
 		})
 		require.Equal(t, stackitem.Make(encoded58Check), actual)
 	})
+	t.Run("CheckEncode58/empty", func(t *testing.T) {
+		require.NotPanics(t, func() {
+			actual = s.base58CheckEncode(ic, []stackitem.Item{stackitem.Make([]byte{})})
+		})
+		require.Equal(t, stackitem.Make("3QJmnh"), actual)
+	})
 	t.Run("CheckEncode58/error", func(t *testing.T) {
 		require.PanicsWithError(t, "input is too big: 1025 vs 1024",
 			func() { s.base58CheckEncode(ic, bigInputArgs) })
@@ -249,6 +273,12 @@ func TestStdLibEncodeDecode(t *testing.T) {
 			actual = s.base64Decode(ic, []stackitem.Item{stackitem.Make(encoded64)})
 		})
 		require.Equal(t, stackitem.Make(original), actual)
+	})
+	t.Run("Decode64/empty", func(t *testing.T) {
+		require.NotPanics(t, func() {
+			actual = s.base64Decode(ic, []stackitem.Item{stackitem.Make("")})
+		})
+		require.Equal(t, stackitem.Make([]byte{}), actual)
 	})
 	t.Run("Decode64/compat", func(t *testing.T) {
 		t.Run("tx 9891b55c43a6e5054c59d9966a48b55084a9d8839b5bac2aeb6fd11df2910aa4", func(t *testing.T) {
@@ -287,6 +317,12 @@ func TestStdLibEncodeDecode(t *testing.T) {
 		})
 		require.Equal(t, stackitem.Make(originalUrl), actual)
 	})
+	t.Run("Decode64Url/empty", func(t *testing.T) {
+		require.NotPanics(t, func() {
+			actual = s.base64UrlDecode(ic, []stackitem.Item{stackitem.Make("")})
+		})
+		require.Equal(t, stackitem.Make([]byte{}), actual)
+	})
 	t.Run("Decode64Url/compat", func(t *testing.T) {
 		in := "U 3 \t V \n \riamVjdD10ZXN0QGV4YW1wbGUuY29tJklzc3Vlcj1odHRwczovL2V4YW1wbGUuY29t"
 		expected, err := base64.URLEncoding.DecodeString("U3ViamVjdD10ZXN0QGV4YW1wbGUuY29tJklzc3Vlcj1odHRwczovL2V4YW1wbGUuY29t")
@@ -312,6 +348,12 @@ func TestStdLibEncodeDecode(t *testing.T) {
 		})
 		require.Equal(t, stackitem.Make(original), actual)
 	})
+	t.Run("Decode58/empty", func(t *testing.T) {
+		require.NotPanics(t, func() {
+			actual = s.base58Decode(ic, []stackitem.Item{stackitem.Make("")})
+		})
+		require.Equal(t, stackitem.Make([]byte{}), actual)
+	})
 	t.Run("Decode58/error", func(t *testing.T) {
 		require.Panics(t, func() {
 			_ = s.base58Decode(ic, []stackitem.Item{stackitem.Make(encoded58 + "%")})
@@ -328,7 +370,19 @@ func TestStdLibEncodeDecode(t *testing.T) {
 		})
 		require.Equal(t, stackitem.Make(original), actual)
 	})
+	t.Run("CheckDecode58/empty", func(t *testing.T) {
+		require.NotPanics(t, func() {
+			actual = s.base58CheckDecode(ic, []stackitem.Item{stackitem.Make("3QJmnh")})
+		})
+		require.Equal(t, stackitem.Make([]byte{}), actual)
+	})
 	t.Run("CheckDecode58/error", func(t *testing.T) {
+		require.Panics(t, func() {
+			_ = s.base58CheckDecode(ic, []stackitem.Item{stackitem.Make("")})
+		})
+		require.Panics(t, func() {
+			_ = s.base58CheckDecode(ic, []stackitem.Item{stackitem.Make("3QJmn1")})
+		})
 		require.Panics(t, func() {
 			_ = s.base58CheckDecode(ic, []stackitem.Item{stackitem.Make(encoded58 + "%")})
 		})
@@ -621,6 +675,9 @@ func TestStringSplit(t *testing.T) {
 
 	check(t, []string{"abc"}, "abc", "", nil)
 	check(t, []string{"abc"}, "abc", "", true)
+	check(t, []string{""}, "", "", nil)
+	check(t, []string{""}, "", "", false)
+	check(t, []string{}, "", "", true)
 	check(t, []string{"a", "c", "", "", "d"}, "abcbbbd", "b", nil)
 	check(t, []string{"a", "c", "", "", "d"}, "abcbbbd", "b", false)
 	check(t, []string{"a", "c", "d"}, "abcbbbd", "b", true)
@@ -691,6 +748,13 @@ func TestStd_HexEncodeDecode(t *testing.T) {
 		require.Equal(t, stackitem.Make(hexStr), actual)
 	})
 
+	t.Run("hexEncode empty", func(t *testing.T) {
+		require.NotPanics(t, func() {
+			actual = s.hexEncode(nil, []stackitem.Item{stackitem.Make([]byte{})})
+		})
+		require.Equal(t, stackitem.Make(""), actual)
+	})
+
 	t.Run("hexEncode error big input", func(t *testing.T) {
 		bigBytes := make([]byte, stdMaxInputLength+1)
 		require.PanicsWithError(t, "input is too big: 1025 vs 1024", func() {
@@ -703,6 +767,13 @@ func TestStd_HexEncodeDecode(t *testing.T) {
 			actual = s.hexDecode(nil, []stackitem.Item{stackitem.Make(hexStr)})
 		})
 		require.Equal(t, stackitem.Make(original), actual)
+	})
+
+	t.Run("hexDecode empty", func(t *testing.T) {
+		require.NotPanics(t, func() {
+			actual = s.hexDecode(nil, []stackitem.Item{stackitem.Make("")})
+		})
+		require.Equal(t, stackitem.Make([]byte{}), actual)
 	})
 
 	t.Run("hexDecode error invalid chars", func(t *testing.T) {
