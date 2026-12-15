@@ -396,8 +396,9 @@ func TestStdLibEncodeDecode(t *testing.T) {
 
 // TestStdLibBase64UrlCSharpCompat checks base64UrlEncode/base64UrlDecode against
 // the C# reference (Microsoft.IdentityModel.Tokens.Base64UrlEncoder): unpadded
-// URL-safe output, UTF-8 validated input, re-padding and strict trailing-bit
-// validation on decode, and U+FFFD replacement for invalid UTF-8 results.
+// URL-safe output, UTF-8 validated input, strict trailing-bit validation on
+// decode, the standard base64 fallback and U+FFFD replacement for invalid UTF-8
+// results.
 func TestStdLibBase64UrlCSharpCompat(t *testing.T) {
 	s := newStd()
 	ic := &interop.Context{VM: vm.New()}
@@ -446,11 +447,51 @@ func TestStdLibBase64UrlCSharpCompat(t *testing.T) {
 			_ = s.base64UrlDecode(ic, []stackitem.Item{stackitem.Make("Y")})
 		})
 	})
+	t.Run("Decode/standard alphabet", func(t *testing.T) {
+		// A valid standard base64 string (with complete padding) is accepted too.
+		for in, out := range map[string]string{"Pj4+": ">>>", "Pj4+YQ==": ">>>a"} {
+			actual := s.base64UrlDecode(ic, []stackitem.Item{stackitem.Make(in)})
+			require.Equal(t, stackitem.Make(out), actual)
+		}
+	})
+	t.Run("Decode/mixed or unpadded standard alphabet faults", func(t *testing.T) {
+		// Only the URL-safe alphabet may be unpadded or mixed with the
+		// standard one.
+		for _, in := range []string{"Pj4-Pj4+", "Pj4+YQ", "+A"} {
+			require.Panics(t, func() {
+				_ = s.base64UrlDecode(ic, []stackitem.Item{stackitem.Make(in)})
+			}, in)
+		}
+	})
+	t.Run("Decode/percent padding", func(t *testing.T) {
+		// .NET treats '%' like '=' padding.
+		for in, out := range map[string]string{"YQ%": "a", "YQ%%": "a", "YWI%": "ab"} {
+			actual := s.base64UrlDecode(ic, []stackitem.Item{stackitem.Make(in)})
+			require.Equal(t, stackitem.Make(out), actual)
+		}
+	})
+	t.Run("Decode/whitespace", func(t *testing.T) {
+		for _, in := range []string{"Y Q=", "\tYQ", "YQ ==", "YQ= =", "YQ\r\n"} {
+			actual := s.base64UrlDecode(ic, []stackitem.Item{stackitem.Make(in)})
+			require.Equal(t, stackitem.Make("a"), actual, in)
+		}
+		require.Panics(t, func() {
+			_ = s.base64UrlDecode(ic, []stackitem.Item{stackitem.Make("\vYQ")})
+		})
+	})
 	t.Run("Decode/invalid UTF8 replaced", func(t *testing.T) {
-		// "_w" decodes to the single byte 0xff, which is not valid UTF-8 and is
-		// replaced by U+FFFD rather than faulting.
-		actual := s.base64UrlDecode(ic, []stackitem.Item{stackitem.Make("_w")})
-		require.Equal(t, stackitem.Make("\uFFFD"), actual)
+		// Every maximal ill-formed subsequence is replaced by a single
+		// U+FFFD, like Encoding.UTF8.GetString does.
+		for in, out := range map[string]string{
+			"_w":   "\uFFFD",             // ff
+			"4oI":  "\uFFFD",             // e2 82 (truncated sequence)
+			"wyg":  "\uFFFD(",            // c3 28
+			"-_-_": "\uFFFD\uFFFD\uFFFD", // fb fb fb
+			"gIA":  "\uFFFD\uFFFD",       // 80 80
+		} {
+			actual := s.base64UrlDecode(ic, []stackitem.Item{stackitem.Make(in)})
+			require.Equal(t, stackitem.Make(out), actual, in)
+		}
 	})
 	t.Run("roundtrip", func(t *testing.T) {
 		const in = "Subject=test@example.com&Issuer=https://example.com"
