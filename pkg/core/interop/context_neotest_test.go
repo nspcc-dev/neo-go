@@ -12,6 +12,8 @@ import (
 	"github.com/nspcc-dev/neo-go/pkg/neotest/chain"
 	"github.com/nspcc-dev/neo-go/pkg/smartcontract/manifest"
 	"github.com/nspcc-dev/neo-go/pkg/smartcontract/trigger"
+	"github.com/nspcc-dev/neo-go/pkg/vm"
+	"github.com/nspcc-dev/neo-go/pkg/vm/opcode"
 	"github.com/nspcc-dev/neo-go/pkg/vm/stackitem"
 	"github.com/stretchr/testify/require"
 )
@@ -119,4 +121,32 @@ func TestContext_IsHardforkActivation(t *testing.T) {
 	require.False(t, ic.IsHardforkActivation(config.HFLastConfigManaged))
 	require.True(t, ic.IsHardforkActivation(config.HFIara))
 	require.False(t, ic.IsHardforkActivation(config.HFJackalope))
+}
+
+func TestContext_InvocationStackLimit(t *testing.T) {
+	bc, acc := chain.NewSingle(t)
+	e := neotest.NewExecutor(t, bc, acc, acc)
+	p := e.CommitteeInvoker(nativehashes.PolicyContract)
+
+	callNTimes := func(n uint16) []byte {
+		return []byte{
+			byte(opcode.PUSHINT16), byte(n), byte(n >> 8),
+			byte(opcode.INITSSLOT), 1,
+			byte(opcode.STSFLD0), byte(opcode.LDSFLD0),
+			byte(opcode.JMPIF), 0x03, byte(opcode.RET),
+			byte(opcode.LDSFLD0), byte(opcode.DEC),
+			byte(opcode.CALL), 0xF9,
+		}
+	}
+
+	require.False(t, bc.IsHardforkEnabled(new(config.HFIara), bc.BlockHeight()+1))
+	e.InvokeScriptCheckHALT(t, callNTimes(vm.MaxInvocationStackSizeBeforeIara-1), []neotest.Signer{e.Validator})
+	e.InvokeScriptCheckFAULT(t, callNTimes(vm.MaxInvocationStackSizeBeforeIara), []neotest.Signer{e.Validator},
+		fmt.Sprintf("invocation stack is too big: %d", vm.MaxInvocationStackSizeBeforeIara))
+
+	p.Invoke(t, stackitem.Null{}, "activateHardfork", config.HFIara.String(), 1)
+	require.True(t, bc.IsHardforkEnabled(new(config.HFIara), bc.BlockHeight()+1))
+	e.InvokeScriptCheckHALT(t, callNTimes(vm.MaxInvocationStackSize-1), []neotest.Signer{e.Validator})
+	e.InvokeScriptCheckFAULT(t, callNTimes(vm.MaxInvocationStackSize), []neotest.Signer{e.Validator},
+		fmt.Sprintf("invocation stack is too big: %d", vm.MaxInvocationStackSize))
 }

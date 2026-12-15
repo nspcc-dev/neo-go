@@ -16,6 +16,7 @@ import (
 
 	"github.com/holiman/uint256"
 	"github.com/nspcc-dev/neo-go/internal/random"
+	"github.com/nspcc-dev/neo-go/pkg/config"
 	"github.com/nspcc-dev/neo-go/pkg/core/interop/interopnames"
 	"github.com/nspcc-dev/neo-go/pkg/encoding/bigint"
 	"github.com/nspcc-dev/neo-go/pkg/io"
@@ -670,16 +671,49 @@ func callNTimes(n uint16) []byte {
 		opcode.CALL, 0xF9) // -7 -> JMP to TOALTSTACK)
 }
 
+func beforeIara(hf config.Hardfork) bool {
+	return hf < config.HFIara
+}
+
 func TestInvocationLimitGood(t *testing.T) {
-	prog := callNTimes(MaxInvocationStackSize - 1)
-	v := load(prog)
-	runVM(t, v)
+	t.Run("default", func(t *testing.T) {
+		v := load(callNTimes(MaxInvocationStackSize - 1))
+		runVM(t, v)
+	})
+	t.Run("pre-Iara", func(t *testing.T) {
+		var calls int
+		v := load(callNTimes(MaxInvocationStackSizeBeforeIara - 1))
+		v.SetIsHardforkEnabled(func(hf config.Hardfork) bool {
+			calls++
+			return beforeIara(hf)
+		})
+		runVM(t, v)
+		require.Equal(t, 1, calls)
+	})
+	t.Run("post-Iara", func(t *testing.T) {
+		v := load(callNTimes(MaxInvocationStackSize - 1))
+		v.SetIsHardforkEnabled(beforeIara)
+		v.SetIsHardforkEnabled(func(config.Hardfork) bool { return true })
+		runVM(t, v)
+	})
 }
 
 func TestInvocationLimitBad(t *testing.T) {
-	prog := callNTimes(MaxInvocationStackSize)
-	v := load(prog)
-	checkVMFailed(t, v)
+	t.Run("default", func(t *testing.T) {
+		v := load(callNTimes(MaxInvocationStackSize))
+		checkVMFailedWithError(t, v, fmt.Sprintf("invocation stack is too big: %d", MaxInvocationStackSize))
+	})
+	t.Run("pre-Iara", func(t *testing.T) {
+		v := load(callNTimes(MaxInvocationStackSizeBeforeIara))
+		v.SetIsHardforkEnabled(beforeIara)
+		checkVMFailedWithError(t, v, fmt.Sprintf("invocation stack is too big: %d", MaxInvocationStackSizeBeforeIara))
+	})
+	t.Run("post-Iara", func(t *testing.T) {
+		v := load(callNTimes(MaxInvocationStackSize))
+		v.SetIsHardforkEnabled(beforeIara)
+		v.SetIsHardforkEnabled(func(config.Hardfork) bool { return true })
+		checkVMFailedWithError(t, v, fmt.Sprintf("invocation stack is too big: %d", MaxInvocationStackSize))
+	})
 }
 
 func isLongJMP(op opcode.Opcode) bool {

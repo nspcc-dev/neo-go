@@ -66,8 +66,13 @@ func newError(ip int, op opcode.Opcode, err any) *errorAtInstruct {
 type StateMessage string
 
 const (
-	// MaxInvocationStackSize is the maximum size of an invocation stack.
-	MaxInvocationStackSize = 1024
+	// MaxInvocationStackSize is the maximum size of an invocation stack starting
+	// from [config.HFIara] hardfork.
+	MaxInvocationStackSize = 128
+
+	// MaxInvocationStackSizeBeforeIara is the maximum size of an invocation stack
+	// before [config.HFIara] hardfork.
+	MaxInvocationStackSizeBeforeIara = 1024
 
 	// MaxTryNestingDepth is the maximum level of TRY nesting allowed,
 	// that is you can't have more exception handling contexts than this.
@@ -135,6 +140,8 @@ type VM struct {
 	istack []*Context // invocation stack.
 	estack *Stack     // execution stack.
 
+	maxInvocationStackSize int
+
 	uncaughtException stackitem.Item // exception being handled
 
 	refs refCounter
@@ -176,10 +183,11 @@ func New() *VM {
 // NewWithTrigger returns a new VM for executions triggered by t.
 func NewWithTrigger(t trigger.Type) *VM {
 	vm := &VM{
-		gasConsumed:       uint256.NewInt(0),
-		state:             vmstate.None,
-		trigger:           t,
-		isHardforkEnabled: func(config.Hardfork) bool { return true }, // use the latest behaviour by default.
+		gasConsumed:            uint256.NewInt(0),
+		state:                  vmstate.None,
+		trigger:                t,
+		isHardforkEnabled:      func(config.Hardfork) bool { return true }, // use the latest behaviour by default.
+		maxInvocationStackSize: MaxInvocationStackSize,                     // use the latest behaviour by default.
 	}
 	vm.opcodeExecutor = vm.OpcodeExecutorV1 // use the latest behaviour by default.
 
@@ -206,9 +214,14 @@ func (v *VM) SetPriceGetter(f func(opcode.Opcode, *OpcodePriceParams) int64) {
 }
 
 // SetIsHardforkEnabled registers the given f as a hardfork enabling identifier
-// in v. f accepts the hardfork.
+// in v. f accepts the hardfork and is called in-place to configure VM limits.
 func (v *VM) SetIsHardforkEnabled(f func(config.Hardfork) bool) {
 	v.isHardforkEnabled = f
+	if f(config.HFIara) {
+		v.maxInvocationStackSize = MaxInvocationStackSize
+	} else {
+		v.maxInvocationStackSize = MaxInvocationStackSizeBeforeIara
+	}
 }
 
 // SetOpcodeExecutor registers the given f as an opcode executor in v.
@@ -2448,7 +2461,7 @@ func validateMapKey(key Element) {
 }
 
 func (v *VM) checkInvocationStackSize() {
-	if len(v.istack) >= MaxInvocationStackSize {
+	if len(v.istack) >= v.maxInvocationStackSize {
 		panic(fmt.Sprintf("invocation stack is too big: %d", len(v.istack)))
 	}
 }
