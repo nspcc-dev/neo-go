@@ -3074,7 +3074,7 @@ func testRPCProtocol(t *testing.T, doRPCCall func(string, string, *testing.T) []
 			})
 		})
 		t.Run("good: empty prefix, with limit", func(t *testing.T) {
-			for limit := 2; limit < 5; limit++ {
+			for _, limit := range []int{-2, -1, 0, 2, 3, 4} {
 				// pairs for this test where put to the contract storage at block #16
 				root, err := e.chain.GetStateModule().GetStateRoot(16)
 				require.NoError(t, err)
@@ -3103,6 +3103,21 @@ func testRPCProtocol(t *testing.T, doRPCCall func(string, string, *testing.T) []
 				},
 				Truncated: true,
 			})
+		})
+		t.Run("good: empty prefix, non-positive limit, no data", func(t *testing.T) {
+			root, err := e.chain.GetStateModule().GetStateRoot(20)
+			require.NoError(t, err)
+			stdHash, _ := e.chain.GetNativeContractScriptHash(nativenames.StdLib)
+			expected := result.FindStates{
+				Results:   []result.KeyValue{},
+				Truncated: false,
+			}
+			for _, limit := range []int{-2, -1, 0} {
+				t.Run(strconv.Itoa(limit), func(t *testing.T) {
+					params := fmt.Sprintf(`"%s", "%s", "", "", %d`, root.Root.StringLE(), stdHash.StringLE(), limit)
+					testFindStates(t, params, root.Root, expected)
+				})
+			}
 		})
 	})
 
