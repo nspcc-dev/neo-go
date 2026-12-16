@@ -431,11 +431,12 @@ func (s *Designate) DesignateAsRole(ic *interop.Context, r noderoles.Role, pubs 
 	if si != nil {
 		return ErrAlreadyDesignated
 	}
-	if len(pubs.Unique()) != len(pubs) {
+	unique := pubs.Unique()
+	if len(unique) != len(pubs) {
 		return errors.New("node list contains duplicate entries")
 	}
-	slices.SortFunc(pubs, (*keys.PublicKey).Cmp)
-	err := ic.DAO.PutStorageConvertible(s.ID, key, new(NodeList(pubs)))
+	slices.SortFunc(unique, (*keys.PublicKey).Cmp)
+	err := ic.DAO.PutStorageConvertible(s.ID, key, new(NodeList(unique)))
 	if err != nil {
 		return err
 	}

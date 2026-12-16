@@ -85,19 +85,24 @@ func TestDesignate_DesignateAsRole_Echidna(t *testing.T) {
 	})
 	designateInvoker := c.WithSigners(c.Committee)
 
-	priv, err := keys.NewPrivateKey()
-	require.NoError(t, err)
-	oldPubs := keys.PublicKeys{priv.PublicKey()}
+	newPubs := func() (sorted, desc keys.PublicKeys) {
+		priv1, err := keys.NewPrivateKey()
+		require.NoError(t, err)
+		priv2, err := keys.NewPrivateKey()
+		require.NoError(t, err)
+		sorted = keys.PublicKeys{priv1.PublicKey(), priv2.PublicKey()}
+		slices.SortFunc(sorted, (*keys.PublicKey).Cmp)
+		return sorted, keys.PublicKeys{sorted[1], sorted[0]}
+	}
 
-	checkNodeRoles(t, designateInvoker, true, noderoles.Oracle, 0, keys.PublicKeys{})                            // BlockHeight is 1.
-	setNodesByRole(t, designateInvoker, true, noderoles.Oracle, oldPubs)                                         // BlockHeight is 2.
-	checkNodeRoles(t, designateInvoker, true, noderoles.Oracle, designateInvoker.Chain.BlockHeight()+1, oldPubs) // BlockHeight is 3.
+	oldPubsSorted, oldPubs := newPubs()
+	checkNodeRoles(t, designateInvoker, true, noderoles.Oracle, 0, keys.PublicKeys{})                                  // BlockHeight is 1.
+	setNodesByRole(t, designateInvoker, true, noderoles.Oracle, oldPubs)                                               // BlockHeight is 2.
+	checkNodeRoles(t, designateInvoker, true, noderoles.Oracle, designateInvoker.Chain.BlockHeight()+1, oldPubsSorted) // BlockHeight is 3.
 
-	priv, err = keys.NewPrivateKey()
-	require.NoError(t, err)
-	pubs := keys.PublicKeys{priv.PublicKey()}
-	setNodesByRole(t, designateInvoker, true, noderoles.Oracle, pubs, oldPubs)                                // BlockHeight is 4.
-	checkNodeRoles(t, designateInvoker, true, noderoles.Oracle, designateInvoker.Chain.BlockHeight()+1, pubs) // BlockHeight is 5.
+	pubsSorted, pubs := newPubs()
+	setNodesByRole(t, designateInvoker, true, noderoles.Oracle, pubs, oldPubsSorted)                                // BlockHeight is 4.
+	checkNodeRoles(t, designateInvoker, true, noderoles.Oracle, designateInvoker.Chain.BlockHeight()+1, pubsSorted) // BlockHeight is 5.
 }
 
 type dummyOracle struct {
