@@ -49,6 +49,16 @@ type (
 		Refs            *int                        `json:"refs"`
 		ResultStack     []vmUTStackItem             `json:"resultStack"`
 		InvocationStack []vmUTExecutionContextState `json:"invocationStack"`
+		RunStats        *vmUTRunStats               `json:"runStats"`
+	}
+
+	// vmUTRunStats is the expected [OpcodePriceParams] of the last instruction
+	// executed in a step. Only the fields present in JSON are checked.
+	vmUTRunStats struct {
+		Type         *string `json:"type"`
+		Length       *int    `json:"length"`
+		RefsDelta    *int    `json:"refsDelta"`
+		NClonedItems *int    `json:"nClonedItems"`
 	}
 
 	vmUTScript []byte
@@ -157,6 +167,11 @@ func testFile(t *testing.T, filename string) {
 				vm := load(prog)
 				vm.state = vmstate.Break
 				vm.SyscallHandler = testSyscallHandler
+				var lastStats OpcodePriceParams
+				vm.SetPriceGetter(func(_ opcode.Opcode, p *OpcodePriceParams) int64 {
+					lastStats = *p
+					return 0
+				})
 
 				for i := range test.Steps {
 					execStep(t, vm, test.Steps[i])
@@ -167,6 +182,9 @@ func testFile(t *testing.T, filename string) {
 					}
 					if result.Refs != nil {
 						require.Equal(t, *result.Refs, int(vm.refs))
+					}
+					if result.RunStats != nil {
+						compareRunStats(t, result.RunStats, lastStats)
 					}
 
 					if len(result.InvocationStack) > 0 {
@@ -238,6 +256,21 @@ func compareItems(t *testing.T, a, b stackitem.Item) {
 		}
 	default:
 		require.Equal(t, a, b)
+	}
+}
+
+func compareRunStats(t *testing.T, expected *vmUTRunStats, actual OpcodePriceParams) {
+	if expected.Type != nil {
+		require.True(t, strings.EqualFold(*expected.Type, actual.Typ.String()), "Type mismatch: expected %s, got %s", *expected.Type, actual.Typ)
+	}
+	if expected.Length != nil {
+		require.Equal(t, *expected.Length, actual.Length, "Length mismatch")
+	}
+	if expected.RefsDelta != nil {
+		require.Equal(t, *expected.RefsDelta, actual.RefsDelta, "RefsDelta mismatch")
+	}
+	if expected.NClonedItems != nil {
+		require.Equal(t, *expected.NClonedItems, actual.NClonedItems, "NClonedItems mismatch")
 	}
 }
 
