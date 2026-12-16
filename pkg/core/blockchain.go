@@ -3136,6 +3136,10 @@ func (bc *Blockchain) verifyTxAttributes(d *dao.Simple, tx *transaction.Transact
 			// Only fully-qualified dao.ErrAlreadyExists error bothers us here, thus, we
 			// can safely omit the signers, current index and MTB arguments to HasTransaction call to improve performance a bit.
 			if err := bc.dao.HasTransaction(conflicts.Hash, nil, 0, 0); errors.Is(err, dao.ErrAlreadyExists) {
+				if isPartialTx {
+					// Notary fallback conflicts with its main transaction only.
+					return fmt.Errorf("%w: main transaction %s is already on chain", ErrAlreadyExists, conflicts.Hash.StringLE())
+				}
 				return fmt.Errorf("%w: conflicting transaction %s is already on chain", ErrInvalidAttribute, conflicts.Hash.StringLE())
 			}
 		case transaction.NotaryAssistedT:
