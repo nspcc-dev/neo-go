@@ -56,6 +56,27 @@ func TestCallInPlace(t *testing.T) {
 			big.NewInt(42),
 		},
 		{
+			"call with named type conversion",
+			`package foo
+			type F func(int) int
+			func Main() int {
+				x := func(a int) int { return a + 1 }
+				return (F)(x)(41)
+			}`,
+			big.NewInt(42),
+		},
+		{
+			"call without result with conversion",
+			`package foo
+			var a int
+			func Main() int {
+				x := func() { a = 42 }
+				(func())(x)()
+				return a
+			}`,
+			big.NewInt(42),
+		},
+		{
 			"slice index",
 			`package foo
 			func Main() int {
