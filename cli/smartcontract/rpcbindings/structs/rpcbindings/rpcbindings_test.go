@@ -219,6 +219,9 @@ func (res *StructsInternal) FromStackItem(item stackitem.Item) error {
 
 	index++
 	res.ArrOfBytes, err = func(item stackitem.Item) ([][]byte, error) {
+		if _, null := item.(stackitem.Null); null {
+			return nil, nil
+		}
 		arr, ok := item.Value().([]stackitem.Item)
 		if !ok {
 			return nil, errors.New("not an array")
@@ -238,6 +241,9 @@ func (res *StructsInternal) FromStackItem(item stackitem.Item) error {
 
 	index++
 	res.ArrOfH160, err = func(item stackitem.Item) ([]util.Uint160, error) {
+		if _, null := item.(stackitem.Null); null {
+			return nil, nil
+		}
 		arr, ok := item.Value().([]stackitem.Item)
 		if !ok {
 			return nil, errors.New("not an array")
@@ -267,6 +273,9 @@ func (res *StructsInternal) FromStackItem(item stackitem.Item) error {
 
 	index++
 	res.Map, err = func(item stackitem.Item) (map[*big.Int]keys.PublicKeys, error) {
+		if _, null := item.(stackitem.Null); null {
+			return nil, nil
+		}
 		m, ok := item.Value().([]stackitem.MapElement)
 		if !ok {
 			return nil, fmt.Errorf("%s is not a map", item.Type().String())
@@ -278,6 +287,9 @@ func (res *StructsInternal) FromStackItem(item stackitem.Item) error {
 				return nil, fmt.Errorf("key %d: %w", i, err)
 			}
 			v, err := func(item stackitem.Item) (keys.PublicKeys, error) {
+				if _, null := item.(stackitem.Null); null {
+					return nil, nil
+				}
 				arr, ok := item.Value().([]stackitem.Item)
 				if !ok {
 					return nil, errors.New("not an array")
