@@ -36,17 +36,21 @@ func TestIsHardforkEnabled(t *testing.T) {
 }
 
 func TestContext_GetFunction(t *testing.T) {
-	ic := &Context{
-		hardforks: map[string]uint32{config.HFFaun.String(): 42},
-		Functions: []Function{
-			{ID: interopnames.ToID([]byte(interopnames.SystemStorageLocalGet)), ActiveFrom: config.HFFaun},
-		},
+	newContext := func() *Context {
+		return &Context{
+			hardforks: map[string]uint32{config.HFFaun.String(): 42},
+			Functions: []Function{
+				{ID: interopnames.ToID([]byte(interopnames.SystemStorageLocalGet)), ActiveFrom: config.HFFaun},
+			},
+		}
 	}
 	t.Run("GetLocal disabled", func(t *testing.T) {
+		ic := newContext()
 		ic.Block = &block.Block{Header: block.Header{Index: 0}}
 		require.Nil(t, ic.GetFunction(interopnames.ToID([]byte(interopnames.SystemStorageLocalGet))))
 	})
 	t.Run("GetLocal enabled", func(t *testing.T) {
+		ic := newContext()
 		ic.Block = &block.Block{Header: block.Header{Index: 42}}
 		require.NotNil(t, ic.GetFunction(interopnames.ToID([]byte(interopnames.SystemStorageLocalGet))))
 	})
