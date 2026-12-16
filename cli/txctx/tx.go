@@ -69,6 +69,11 @@ func SignAndSend(ctx *cli.Context, act *actor.Actor, acc *wallet.Account, tx *tr
 		tx.ValidUntilBlock += (ver.Protocol.MaxValidUntilBlockIncrement - uint32(ver.Protocol.ValidatorsCount)) - 2
 		err = paramcontext.InitAndSave(ver.Protocol.Network, tx, acc, outFile)
 	} else {
+		// Actor's ValidUntilBlock is just ValidatorsCount+1 blocks ahead of
+		// the height it was taken at, leave some room for signing and sending
+		// (with or without confirmation), otherwise the transaction can
+		// expire before it reaches the node on fast networks.
+		tx.ValidUntilBlock += 2
 		if !ctx.Bool("force") {
 			promptTime := time.Now()
 			err := input.ConfirmTx(ctx.App.Writer, tx)
@@ -77,7 +82,7 @@ func SignAndSend(ctx *cli.Context, act *actor.Actor, acc *wallet.Account, tx *tr
 			}
 			waitTime := time.Since(promptTime)
 			// Compensate for confirmation waiting.
-			tx.ValidUntilBlock += uint32(waitTime.Milliseconds()/int64(ver.Protocol.MillisecondsPerBlock)) + 2
+			tx.ValidUntilBlock += uint32(waitTime.Milliseconds() / int64(ver.Protocol.MillisecondsPerBlock))
 		}
 		var (
 			resTx util.Uint256
