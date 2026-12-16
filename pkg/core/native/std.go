@@ -23,6 +23,7 @@ import (
 	"github.com/nspcc-dev/neo-go/pkg/smartcontract/callflag"
 	"github.com/nspcc-dev/neo-go/pkg/smartcontract/manifest"
 	"github.com/nspcc-dev/neo-go/pkg/vm/stackitem"
+	"golang.org/x/text/encoding/unicode"
 )
 
 // Std represents an StdLib contract.
@@ -40,6 +41,9 @@ var (
 	ErrInvalidFormat = errors.New("invalid format")
 	// ErrTooBigInput is returned when the input exceeds the size limit.
 	ErrTooBigInput = errors.New("input is too big")
+
+	base64RawURLStrict = base64.RawURLEncoding.Strict()
+	base64StdStrict    = base64.StdEncoding.Strict()
 )
 
 func newStd() *Std {
@@ -354,153 +358,42 @@ func (s *Std) hexDecode(_ *interop.Context, args []stackitem.Item) stackitem.Ite
 
 func (s *Std) base64UrlEncode(_ *interop.Context, args []stackitem.Item) stackitem.Item {
 	// C# Base64UrlEncoder.Encode takes a UTF-8 string and emits no padding.
-	src := toLimitedString(args[0])
-	result := base64.RawURLEncoding.EncodeToString([]byte(src))
+	src := toLimitedBytes(args[0])
+	if !utf8.Valid(src) {
+		panic(fmt.Errorf("%w: not UTF-8", stackitem.ErrInvalidValue))
+	}
+	result := base64.RawURLEncoding.EncodeToString(src)
 
 	return stackitem.NewByteArray([]byte(result))
 }
 
-// base64Variant is a base64 alphabet variant accepted by StdLib.base64UrlDecode.
-type base64Variant struct {
-	lastDigits [2]byte // digits with values 62 and 63
-	pads       string  // accepted padding characters
-	padExact   bool    // the whole required padding must be present
-}
-
-var (
-	// base64urlVariant is RFC 4648 base64url, .NET also accepts '%' as padding.
-	base64urlVariant = base64Variant{[2]byte{'-', '_'}, "=%", false}
-	// base64stdVariant is RFC 4648 base64 with mandatory '=' padding.
-	base64stdVariant = base64Variant{[2]byte{'+', '/'}, "=", true}
-)
-
-// base64DecodeStrict decodes s in the given variant like the .NET
-// System.Buffers.Text.Base64/Base64Url decoders: whitespace (space, tab, CR,
-// LF) is ignored, the padding is optional or complete depending on the variant
-// and the trailing bits of the last quantum must be zero. It reports false if s
-// is not a valid encoding in this variant.
-func base64DecodeStrict(s string, v base64Variant) ([]byte, bool) {
-	digits := make([]byte, 0, len(s))
-	pads := 0
-	for i := range len(s) {
-		c := s[i]
-		if c == ' ' || c == '\t' || c == '\r' || c == '\n' {
-			continue
-		}
-		if strings.IndexByte(v.pads, c) >= 0 {
-			pads++
-			continue
-		}
-		if pads > 0 {
-			return nil, false
-		}
-		var digit byte
-		switch {
-		case c >= 'A' && c <= 'Z':
-			digit = c - 'A'
-		case c >= 'a' && c <= 'z':
-			digit = c - 'a' + 26
-		case c >= '0' && c <= '9':
-			digit = c - '0' + 52
-		case c == v.lastDigits[0]:
-			digit = 62
-		case c == v.lastDigits[1]:
-			digit = 63
-		default:
-			return nil, false
-		}
-		digits = append(digits, digit)
-	}
-	rem := len(digits) % 4
-	required := (4 - rem) % 4
-	if rem == 1 || pads > required || (v.padExact && pads != required) {
-		return nil, false
-	}
-	result := make([]byte, 0, len(digits)/4*3+2)
-	for i := 0; i+4 <= len(digits); i += 4 {
-		result = append(result, digits[i]<<2|digits[i+1]>>4,
-			digits[i+1]<<4|digits[i+2]>>2, digits[i+2]<<6|digits[i+3])
-	}
-	last := len(digits) - rem
-	switch rem {
-	case 2:
-		if digits[last+1]&0x0f != 0 {
-			return nil, false
-		}
-		result = append(result, digits[last]<<2|digits[last+1]>>4)
-	case 3:
-		if digits[last+2]&0x03 != 0 {
-			return nil, false
-		}
-		result = append(result, digits[last]<<2|digits[last+1]>>4, digits[last+1]<<4|digits[last+2]>>2)
-	}
-	return result, true
-}
-
-// replaceInvalidUTF8 converts b to a string replacing every maximal ill-formed
-// subsequence (as defined by the Unicode standard) with U+FFFD, which is what
-// Encoding.UTF8.GetString does on the C# node.
-func replaceInvalidUTF8(b []byte) string {
-	if utf8.Valid(b) {
-		return string(b)
-	}
-
-	var sb strings.Builder
-	sb.Grow(len(b) + 2)
-	for i := 0; i < len(b); {
-		c := b[i]
-		if c < utf8.RuneSelf {
-			sb.WriteByte(c)
-			i++
-			continue
-		}
-		// Size of the sequence and the valid range of its first continuation byte.
-		var size int
-		var lo, hi = byte(0x80), byte(0xbf)
-		switch {
-		case c >= 0xc2 && c <= 0xdf:
-			size = 2
-		case c == 0xe0:
-			size, lo = 3, 0xa0
-		case c >= 0xe1 && c <= 0xec, c >= 0xee && c <= 0xef:
-			size = 3
-		case c == 0xed:
-			size, hi = 3, 0x9f
-		case c == 0xf0:
-			size, lo = 4, 0x90
-		case c >= 0xf1 && c <= 0xf3:
-			size = 4
-		case c == 0xf4:
-			size, hi = 4, 0x8f
-		}
-		n := 1
-		if size > 1 && i+1 < len(b) && b[i+1] >= lo && b[i+1] <= hi {
-			n = 2
-			for n < size && i+n < len(b) && b[i+n] >= 0x80 && b[i+n] <= 0xbf {
-				n++
-			}
-		}
-		if n == size {
-			sb.Write(b[i : i+n])
-		} else {
-			sb.WriteRune(utf8.RuneError)
-		}
-		i += n
-	}
-	return sb.String()
-}
-
 func (s *Std) base64UrlDecode(_ *interop.Context, args []stackitem.Item) stackitem.Item {
 	src := toLimitedString(args[0])
-	result, ok := base64DecodeStrict(src, base64urlVariant)
-	if !ok && len(src)%4 == 0 {
-		result, ok = base64DecodeStrict(src, base64stdVariant)
+	stripped := stripSpaces(src)
+	trimmed := strings.TrimRight(stripped, "=%")
+	var (
+		result []byte
+		err    error
+	)
+	if len(stripped)-len(trimmed) <= (4-len(trimmed)%4)%4 {
+		result, err = base64RawURLStrict.DecodeString(trimmed)
+	} else {
+		err = ErrInvalidFormat
 	}
-	if !ok {
+	if err != nil && len(src)%4 == 0 {
+		result, err = base64StdStrict.DecodeString(stripped)
+	}
+	if err != nil {
 		panic(ErrInvalidFormat)
 	}
+	if !utf8.Valid(result) {
+		result, err = unicode.UTF8.NewDecoder().Bytes(result)
+		if err != nil {
+			panic(err)
+		}
+	}
 
-	return stackitem.NewByteArray([]byte(replaceInvalidUTF8(result)))
+	return stackitem.NewByteArray(result)
 }
 
 func (s *Std) base58Encode(_ *interop.Context, args []stackitem.Item) stackitem.Item {
@@ -661,12 +554,12 @@ func (s *Std) ActiveIn() *config.Hardfork {
 	return nil
 }
 
-// stripSpaces removes all whitespace characters and tabulation characters from
-// string, ref. https://learn.microsoft.com/ru-ru/dotnet/api/system.convert.frombase64string?view=net-8.0#remarks.
+// stripSpaces removes whitespace characters ignored by .NET base64 decoders
+// (space, tab, CR, LF), ref. https://learn.microsoft.com/ru-ru/dotnet/api/system.convert.frombase64string?view=net-8.0#remarks.
 func stripSpaces(str string) string {
 	return strings.Map(func(r rune) rune {
 		switch r {
-		case ' ', '\t':
+		case ' ', '\t', '\r', '\n':
 			return -1
 		default:
 			return r
