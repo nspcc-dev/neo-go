@@ -153,12 +153,40 @@ func TestDesignateAsRoleTransaction(t *testing.T) {
 }
 
 func TestDesignationEvent_FromStackItem(t *testing.T) {
+	k1, err := keys.NewPrivateKey()
+	require.NoError(t, err)
+	k2, err := keys.NewPrivateKey()
+	require.NoError(t, err)
+	k3, err := keys.NewPrivateKey()
+	require.NoError(t, err)
+
 	tests := []struct {
 		name        string
 		items       []stackitem.Item
 		expectedErr error
 		expected    DesignationEvent
 	}{
+		{
+			name:        "wrong number of parameters: 1",
+			items:       []stackitem.Item{stackitem.Make(4)},
+			expectedErr: errors.New("wrong number of event parameters: 1"),
+		},
+		{
+			name:        "wrong number of parameters: 3",
+			items:       []stackitem.Item{stackitem.Make(4), stackitem.Make(123), stackitem.NewArray(nil)},
+			expectedErr: errors.New("wrong number of event parameters: 3"),
+		},
+		{
+			name: "wrong number of parameters: 5",
+			items: []stackitem.Item{
+				stackitem.Make(4),
+				stackitem.Make(123),
+				stackitem.NewArray(nil),
+				stackitem.NewArray(nil),
+				stackitem.Make(0),
+			},
+			expectedErr: errors.New("wrong number of event parameters: 5"),
+		},
 		{
 			name:        "role overflow",
 			items:       []stackitem.Item{stackitem.Make(256), stackitem.Make(1)},
@@ -170,11 +198,111 @@ func TestDesignationEvent_FromStackItem(t *testing.T) {
 			expectedErr: fmt.Errorf("blockIndex overflow: %d > %d", int64(math.MaxUint32)+1, math.MaxUint32),
 		},
 		{
+			name: "nil old keys",
+			items: []stackitem.Item{
+				stackitem.Make(4),
+				stackitem.Make(123),
+				nil,
+				stackitem.NewArray(nil),
+			},
+			expectedErr: errors.New("invalid old keys: nil item"),
+		},
+		{
+			name: "non-array old keys",
+			items: []stackitem.Item{
+				stackitem.Make(4),
+				stackitem.Make(123),
+				stackitem.Make(42),
+				stackitem.NewArray(nil),
+			},
+			expectedErr: errors.New("invalid old keys: not an array"),
+		},
+		{
+			name: "null old keys",
+			items: []stackitem.Item{
+				stackitem.Make(4),
+				stackitem.Make(123),
+				stackitem.Null{},
+				stackitem.NewArray(nil),
+			},
+			expectedErr: errors.New("invalid old keys: not an array"),
+		},
+		{
+			name: "non-array new keys",
+			items: []stackitem.Item{
+				stackitem.Make(4),
+				stackitem.Make(123),
+				stackitem.NewArray(nil),
+				stackitem.Make(42),
+			},
+			expectedErr: errors.New("invalid new keys: not an array"),
+		},
+		{
+			name: "nil key element",
+			items: []stackitem.Item{
+				stackitem.Make(4),
+				stackitem.Make(123),
+				stackitem.NewArray([]stackitem.Item{nil}),
+				stackitem.NewArray(nil),
+			},
+			expectedErr: errors.New("invalid old keys: nil element #0"),
+		},
+		{
+			name: "non-byte-string key element",
+			items: []stackitem.Item{
+				stackitem.Make(4),
+				stackitem.Make(123),
+				stackitem.NewArray([]stackitem.Item{stackitem.NewArray(nil)}),
+				stackitem.NewArray(nil),
+			},
+			expectedErr: errors.New("invalid old keys: invalid element #0"),
+		},
+		{
+			name: "invalid public key bytes",
+			items: []stackitem.Item{
+				stackitem.Make(4),
+				stackitem.Make(123),
+				stackitem.NewArray(nil),
+				stackitem.NewArray([]stackitem.Item{stackitem.Make([]byte{1, 2, 3})}),
+			},
+			expectedErr: errors.New("invalid new keys: element #0 is not a key"),
+		},
+		{
 			name:  "success",
 			items: []stackitem.Item{stackitem.Make(4), stackitem.Make(123)},
 			expected: DesignationEvent{
 				Role:       4,
 				BlockIndex: 123,
+			},
+		},
+		{
+			name: "post-Echidna success",
+			items: []stackitem.Item{
+				stackitem.Make(4),
+				stackitem.Make(123),
+				stackitem.NewArray([]stackitem.Item{stackitem.Make(k1.PublicKey().Bytes())}),
+				stackitem.NewArray([]stackitem.Item{stackitem.Make(k2.PublicKey().Bytes()), stackitem.Make(k3.PublicKey().Bytes())}),
+			},
+			expected: DesignationEvent{
+				Role:       4,
+				BlockIndex: 123,
+				Old:        keys.PublicKeys{k1.PublicKey()},
+				New:        keys.PublicKeys{k2.PublicKey(), k3.PublicKey()},
+			},
+		},
+		{
+			name: "post-Echidna empty old keys",
+			items: []stackitem.Item{
+				stackitem.Make(4),
+				stackitem.Make(123),
+				stackitem.NewArray([]stackitem.Item{}),
+				stackitem.NewArray([]stackitem.Item{stackitem.Make(k1.PublicKey().Bytes())}),
+			},
+			expected: DesignationEvent{
+				Role:       4,
+				BlockIndex: 123,
+				Old:        keys.PublicKeys{},
+				New:        keys.PublicKeys{k1.PublicKey()},
 			},
 		},
 	}
@@ -184,11 +312,37 @@ func TestDesignationEvent_FromStackItem(t *testing.T) {
 			var event DesignationEvent
 			err := event.FromStackItem(stackitem.NewArray(tc.items))
 			if tc.expectedErr != nil {
-				require.ErrorContains(t, tc.expectedErr, err.Error())
+				require.ErrorContains(t, err, tc.expectedErr.Error())
+				require.Zero(t, event)
 			} else {
 				require.NoError(t, err)
 				require.Equal(t, tc.expected, event)
 			}
 		})
 	}
+
+	t.Run("reuse clears old and new keys on pre-Echidna event", func(t *testing.T) {
+		var event DesignationEvent
+		err := event.FromStackItem(stackitem.NewArray([]stackitem.Item{
+			stackitem.Make(4),
+			stackitem.Make(123),
+			stackitem.NewArray([]stackitem.Item{stackitem.Make(k1.PublicKey().Bytes())}),
+			stackitem.NewArray([]stackitem.Item{stackitem.Make(k2.PublicKey().Bytes())}),
+		}))
+		require.NoError(t, err)
+		require.Equal(t, keys.PublicKeys{k1.PublicKey()}, event.Old)
+		require.Equal(t, keys.PublicKeys{k2.PublicKey()}, event.New)
+
+		err = event.FromStackItem(stackitem.NewArray([]stackitem.Item{
+			stackitem.Make(8),
+			stackitem.Make(456),
+		}))
+		require.NoError(t, err)
+		require.Equal(t, DesignationEvent{
+			Role:       8,
+			BlockIndex: 456,
+		}, event)
+		require.Nil(t, event.Old)
+		require.Nil(t, event.New)
+	})
 }

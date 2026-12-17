@@ -7,6 +7,7 @@ various methods to perform the only RoleManagement state-changing call.
 package rolemgmt
 
 import (
+	"crypto/elliptic"
 	"errors"
 	"fmt"
 	"math"
@@ -55,10 +56,14 @@ type Contract struct {
 }
 
 // DesignationEvent represents an event emitted by RoleManagement contract when
-// a new role designation is done.
+// a new role designation is done. Old and New are populated starting from the
+// Echidna hardfork and are nil for pre-Echidna events (an empty Old list in a
+// post-Echidna event decodes to an empty non-nil slice).
 type DesignationEvent struct {
 	Role       noderoles.Role
 	BlockIndex uint32
+	Old        keys.PublicKeys
+	New        keys.PublicKeys
 }
 
 // NewReader creates an instance of ContractReader that can be used to read
@@ -115,8 +120,8 @@ func (e *DesignationEvent) FromStackItem(item *stackitem.Array) error {
 	if !ok {
 		return errors.New("not an array")
 	}
-	if len(arr) != 2 {
-		return errors.New("wrong number of event parameters")
+	if len(arr) != 2 && len(arr) != 4 {
+		return fmt.Errorf("wrong number of event parameters: %d", len(arr))
 	}
 
 	roleBigInt, err := arr[0].TryInteger()
@@ -130,8 +135,8 @@ func (e *DesignationEvent) FromStackItem(item *stackitem.Array) error {
 	if role > math.MaxUint8 {
 		return fmt.Errorf("role overflow: %d > %d", role, math.MaxUint8)
 	}
-	e.Role = noderoles.Role(byte(role))
-	if !noderoles.IsValid(e.Role) {
+	r := noderoles.Role(byte(role))
+	if !noderoles.IsValid(r) {
 		return fmt.Errorf("invalid role: %d", role)
 	}
 
@@ -146,7 +151,48 @@ func (e *DesignationEvent) FromStackItem(item *stackitem.Array) error {
 	if blockIndex > math.MaxUint32 {
 		return fmt.Errorf("blockIndex overflow: %d > %d", blockIndex, math.MaxUint32)
 	}
+
+	var oldKeys, newKeys keys.PublicKeys
+	if len(arr) == 4 {
+		oldKeys, err = decodePublicKeys(arr[2])
+		if err != nil {
+			return fmt.Errorf("invalid old keys: %w", err)
+		}
+		newKeys, err = decodePublicKeys(arr[3])
+		if err != nil {
+			return fmt.Errorf("invalid new keys: %w", err)
+		}
+	}
+
+	e.Role = r
 	e.BlockIndex = uint32(blockIndex)
+	e.Old = oldKeys
+	e.New = newKeys
 
 	return nil
+}
+
+func decodePublicKeys(item stackitem.Item) (keys.PublicKeys, error) {
+	if item == nil {
+		return nil, errors.New("nil item")
+	}
+	arr, ok := item.Value().([]stackitem.Item)
+	if !ok {
+		return nil, errors.New("not an array")
+	}
+	res := make(keys.PublicKeys, len(arr))
+	for i, elem := range arr {
+		if elem == nil {
+			return nil, fmt.Errorf("nil element #%d", i)
+		}
+		b, err := elem.TryBytes()
+		if err != nil {
+			return nil, fmt.Errorf("invalid element #%d: %w", i, err)
+		}
+		res[i], err = keys.NewPublicKeyFromBytes(b, elliptic.P256())
+		if err != nil {
+			return nil, fmt.Errorf("element #%d is not a key: %w", i, err)
+		}
+	}
+	return res, nil
 }
