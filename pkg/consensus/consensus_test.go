@@ -296,6 +296,18 @@ func TestService_ValidatePayload(t *testing.T) {
 		require.True(t, srv.validatePayload(p))
 	})
 
+	t.Run("non-zero ValidBlockStart", func(t *testing.T) {
+		p.ValidBlockStart = 1
+		defer func() { p.ValidBlockStart = 0 }()
+		require.False(t, srv.validatePayload(p))
+	})
+
+	t.Run("invalid ValidBlockEnd", func(t *testing.T) {
+		p.ValidBlockEnd = p.BlockIndex + 1
+		defer func() { p.ValidBlockEnd = p.BlockIndex }()
+		require.False(t, srv.validatePayload(p))
+	})
+
 	t.Run("recovery message", func(t *testing.T) {
 		const height = 10
 
@@ -307,6 +319,7 @@ func TestService_ValidatePayload(t *testing.T) {
 		p.message.Type = recoveryMessageType
 		p.BlockIndex = height
 		p.payload = &recoveryMessage{prepareRequest: req}
+		p.Data = nil
 		require.NoError(t, p.Sign(priv))
 		require.True(t, srv.validatePayload(p))
 
@@ -414,6 +427,15 @@ func TestService_OnPayload(t *testing.T) {
 	require.NoError(t, p.Sign(priv))
 	require.NoError(t, srv.OnPayload(&p.Extensible))
 	shouldReceive(t, srv.messages)
+
+	p.ValidBlockStart = 1
+	require.NoError(t, srv.OnPayload(&p.Extensible))
+	shouldNotReceive(t, srv.messages)
+
+	p.ValidBlockStart = 0
+	p.ValidBlockEnd = p.BlockIndex + 1
+	require.NoError(t, srv.OnPayload(&p.Extensible))
+	shouldNotReceive(t, srv.messages)
 }
 
 func TestVerifyBlock(t *testing.T) {
