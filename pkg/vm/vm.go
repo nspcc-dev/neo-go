@@ -800,8 +800,11 @@ func (v *VM) StepInstructions(n int) error {
 		v.state = vmstate.None
 	}
 	for range n {
+		// Context.Next returns the implicit RET once the instruction pointer
+		// reaches the end of the script, so stepping continues past the last
+		// instruction until the VM halts and the context is unloaded.
 		ctx := v.Context()
-		if ctx == nil || ctx.NextIP() >= ctx.LenInstr() {
+		if ctx == nil {
 			break
 		}
 		if err := v.StepInto(); err != nil {

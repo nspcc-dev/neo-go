@@ -928,7 +928,12 @@ func TestStep(t *testing.T) {
 		"step 0",
 		"step",
 		"step 2",
-		"ip", "step", "ip")
+		"ip", "step", "ip",
+		"loadhex 11", // PUSH1 without a trailing RET
+		"step",
+		"step",
+		"loadhex 11",
+		"step 2")
 
 	e.checkNextLine(t, "no program loaded")
 	e.checkNextLine(t, "READY: loaded \\d+ instructions")
@@ -939,6 +944,14 @@ func TestStep(t *testing.T) {
 	e.checkNextLine(t, "instruction pointer at 3.*PUSH3")
 	e.checkNextLine(t, "execution has finished")
 	e.checkNextLine(t, "execution has finished")
+	// The first step lands on the end of the script, the second one executes
+	// the implicit RET and halts the VM with the stack dumped.
+	e.checkNextLine(t, "READY: loaded \\d+ instructions")
+	e.checkNextLine(t, "execution has finished")
+	e.checkStack(t, 1)
+	// A single step command that crosses the end of the script also halts.
+	e.checkNextLine(t, "READY: loaded \\d+ instructions")
+	e.checkStack(t, 1)
 }
 
 func TestStep_InstructionsWithVariableLength(t *testing.T) {

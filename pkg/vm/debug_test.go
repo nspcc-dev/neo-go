@@ -99,6 +99,28 @@ func TestVM_StepInstructions(t *testing.T) {
 		require.True(t, v.HasHalted())
 		require.Nil(t, v.Context())
 	})
+	t.Run("implicit RET at the end of script", func(t *testing.T) {
+		// PUSH1 has no trailing RET; Context.Next returns the implicit RET
+		// once the instruction pointer reaches the end of the script.
+		v := load([]byte{byte(opcode.PUSH1)})
+		require.NoError(t, v.StepInstructions(1))
+		require.False(t, v.HasStopped())
+		require.Equal(t, 1, v.Context().NextIP())
+		require.NoError(t, v.StepInstructions(1))
+		require.True(t, v.HasHalted())
+		require.Equal(t, 1, v.estack.Len())
+		require.Equal(t, big.NewInt(1), v.estack.Top().Value())
+	})
+	t.Run("caller RET after callee runs to the end", func(t *testing.T) {
+		// 0: CALL +3; 2: RET; 3: PUSH1 — the callee runs off the end of the
+		// script, its implicit RET returns to the caller, and the caller's
+		// RET at 2 must still be executed.
+		v := load([]byte{byte(opcode.CALL), 3, byte(opcode.RET), byte(opcode.PUSH1)})
+		require.NoError(t, v.StepInstructions(10))
+		require.True(t, v.HasHalted())
+		require.Equal(t, 1, v.estack.Len())
+		require.Equal(t, big.NewInt(1), v.estack.Top().Value())
+	})
 }
 
 func TestContext_BreakPoints(t *testing.T) {
