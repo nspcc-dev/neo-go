@@ -300,7 +300,9 @@ func byteSliceConversion(typ types.Type, cache map[types.Type]conversionInfo) co
 			return false
 		}
 		seen[t] = true
-		if isByteSliceOrArray(t) {
+		// Only []byte becomes a Buffer: [N]byte is a comparable value type
+		// and must stay a ByteString to keep ==, != and map keys working.
+		if s, ok := t.Underlying().(*types.Slice); ok && isByte(s.Elem()) {
 			return true
 		}
 		if strct, ok := getStruct(t); ok {

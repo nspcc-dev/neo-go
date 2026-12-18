@@ -336,33 +336,42 @@ func TestTypeAssertionNilStruct(t *testing.T) {
 	runAndCheck(t, v, nil)
 }
 
-func TestTypeAssertionByteArrays(t *testing.T) {
+func TestTypeAssertionByteArrayValueSemantics(t *testing.T) {
+	bs := func() stackitem.Item { return stackitem.NewByteArray([]byte{1, 2, 3, 4}) }
+	st := func(items ...stackitem.Item) stackitem.Item { return stackitem.NewStruct(items) }
 	for _, tc := range []struct {
-		typ   string
-		field string
-		item  stackitem.Item
+		name string
+		src  string
+		item func() stackitem.Item
 	}{
-		{"struct { data [4]byte }", "v.data", stackitem.NewStruct([]stackitem.Item{stackitem.NewByteArray([]byte{42, 1, 2, 3})})},
-		{"[][4]byte", "v[0]", stackitem.NewArray([]stackitem.Item{stackitem.NewByteArray([]byte{42, 1, 2, 3})})},
-		{"[1][4]byte", "v[0]", stackitem.NewStruct([]stackitem.Item{stackitem.NewByteArray([]byte{42, 1, 2, 3})})},
-		{"struct { data bytes }", "v.data", stackitem.NewStruct([]stackitem.Item{stackitem.NewByteArray([]byte{42, 1, 2, 3})})},
+		{"struct equality", `type T struct { d [4]byte }
+			func Main(a, b any) bool { return a.(T) == b.(T) }`,
+			func() stackitem.Item { return st(bs()) }},
+		{"field equality", `type T struct { d [4]byte }
+			func Main(a, b any) bool { return a.(T).d == b.(T).d }`,
+			func() stackitem.Item { return st(bs()) }},
+		{"nested array equality", `func Main(a, b any) bool { return a.([2][4]byte) == b.([2][4]byte) }`,
+			func() stackitem.Item { return st(bs(), bs()) }},
 	} {
-		t.Run(tc.typ, func(t *testing.T) {
-			src := fmt.Sprintf(`package foo
-				type bytes [4]byte
-				func Main(item any) [4]byte {
-					v := item.(%s)
-					%s[0]++
-					return %s
-				}`, tc.typ, tc.field, tc.field)
-			v := vmAndCompile(t, src)
-			v.Estack().PushItem(tc.item)
-			require.NoError(t, v.Run())
-			require.Equal(t, 1, v.Estack().Len())
-			require.Equal(t, stackitem.BufferT, v.Estack().Peek(0).Item().Type())
-			assertResult(t, v, []byte{43, 1, 2, 3})
+		t.Run(tc.name, func(t *testing.T) {
+			v := vmAndCompile(t, "package foo\n"+tc.src)
+			v.Estack().PushItem(tc.item())
+			v.Estack().PushItem(tc.item())
+			runAndCheck(t, v, true)
 		})
 	}
+	t.Run("map key", func(t *testing.T) {
+		const src = `package foo
+			type T struct { d [4]byte }
+			func Main(a any) int {
+				m := map[[4]byte]int{}
+				m[a.(T).d] = 7
+				return m[a.(T).d]
+			}`
+		v := vmAndCompile(t, src)
+		v.Estack().PushItem(st(bs()))
+		runAndCheck(t, v, big.NewInt(7))
+	})
 }
 
 func TestTypeAssertionRecursiveScriptSize(t *testing.T) {
