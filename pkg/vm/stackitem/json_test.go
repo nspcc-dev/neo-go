@@ -37,6 +37,7 @@ func TestFromToJSON(t *testing.T) {
 		t.Run("Empty", getTestDecodeFunc(`""`, []byte{}))
 		t.Run("Base64", getTestDecodeFunc(`"test"`, "test"))
 		t.Run("Escape", getTestDecodeFunc(`"\"quotes\""`, `"quotes"`))
+		t.Run("SurrogatePairEscape", getTestDecodeEncodeFunc(`"\ud83d\ude00"`, false, "\U0001F600"))
 	})
 	t.Run("BigInteger", func(t *testing.T) {
 		t.Run("ZeroFloat", getTestDecodeFunc(`12.000`, 12, nil))
@@ -110,6 +111,11 @@ func TestFromToJSON(t *testing.T) {
 		t.Run("InvalidMap", getTestDecodeFunc(`{]`, nil))
 		t.Run("InvalidMapValue", getTestDecodeFunc(`{"a":{]}`, nil))
 		t.Run("DuplicateMapKeys", getTestDecodeFunc(`{"a":1,"a":2}`, nil))
+		t.Run("InvalidUTF8", getTestDecodeFunc("\""+string([]byte{0xed, 0xa0, 0x80})+"\"", nil))
+		t.Run("UnpairedHighSurrogate", getTestDecodeFunc(`"\ud800"`, nil))
+		t.Run("UnpairedLowSurrogate", getTestDecodeFunc(`"\udc00"`, nil))
+		t.Run("MisorderedSurrogates", getTestDecodeFunc(`"\udc00\ud800"`, nil))
+		t.Run("UnpairedSurrogateInKey", getTestDecodeFunc(`{"\ud83Dx":1}`, nil))
 		t.Run("AfterArray", getTestDecodeFunc(`[]XX`, nil))
 		t.Run("EncodeBigInteger", func(t *testing.T) {
 			item := NewBigInteger(big.NewInt(MaxAllowedInteger + 1))
