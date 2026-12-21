@@ -143,6 +143,7 @@ type VM struct {
 	maxInvocationStackSize int
 
 	uncaughtException stackitem.Item // exception being handled
+	retainedException stackitem.Item // pending exception retained across child RET
 
 	refs refCounter
 
@@ -259,6 +260,7 @@ func (v *VM) Reset(t trigger.Type) {
 	v.istack = v.istack[:0]
 	v.estack.elems = v.estack.elems[:0]
 	v.uncaughtException = nil
+	v.retainedException = nil
 	v.refs = 0
 	v.gasConsumed = uint256.NewInt(0)
 	v.gasLimit = 0
@@ -2072,11 +2074,9 @@ func (v *VM) execute(ctx *Context, op opcode.Opcode, parameter []byte) (pricePar
 		// unlucky ^^
 
 	case opcode.THROW:
-		r1 := v.refs
-		item := v.estack.Pop().Item()
-		r2 := v.refs
-		refsDelta := v.throw(item)
-		priceParams = &OpcodePriceParams{RefsDelta: int(r1-r2) + refsDelta}
+		item := v.estack.popNoRef().Item()
+		refsDelta := v.throwCounted(item)
+		priceParams = &OpcodePriceParams{RefsDelta: refsDelta}
 
 	case opcode.ABORT:
 		panic("ABORT")
@@ -2141,12 +2141,14 @@ func (v *VM) execute(ctx *Context, op opcode.Opcode, parameter []byte) (pricePar
 		ctx.Jump(eOffset)
 
 	case opcode.ENDFINALLY:
-		if v.uncaughtException != nil {
-			refsDelta := v.handleException()
+		eCtx := ctx.tryStack.Pop().Value().(*exceptionHandlingContext)
+		if eCtx.pendingException != nil {
+			pending := eCtx.pendingException
+			eCtx.pendingException = nil
+			refsDelta := v.throwCounted(pending)
 			priceParams = &OpcodePriceParams{RefsDelta: refsDelta}
 			return
 		}
-		eCtx := ctx.tryStack.Pop().Value().(*exceptionHandlingContext)
 		ctx.Jump(eCtx.EndOffset)
 
 	default:
@@ -2161,6 +2163,25 @@ func (v *VM) unloadContext(ctx *Context) {
 	}
 	if ctx.arguments != nil {
 		ctx.arguments.clearRefs(&v.refs)
+	}
+	for ctx.tryStack.Len() > 0 {
+		eCtx := ctx.tryStack.Pop().Value().(*exceptionHandlingContext)
+		if eCtx.pendingException == nil {
+			continue
+		}
+		if v.uncaughtException == nil {
+			v.uncaughtException = eCtx.pendingException
+		}
+		if len(v.istack) > 0 && v.retainedException == nil {
+			v.retainedException = eCtx.pendingException
+		} else {
+			v.refs.Remove(eCtx.pendingException)
+		}
+		eCtx.pendingException = nil
+	}
+	if len(v.istack) == 0 && v.retainedException != nil {
+		v.refs.Remove(v.retainedException)
+		v.retainedException = nil
 	}
 	currCtx := v.Context()
 	if currCtx == nil || ctx.sc != currCtx.sc {
@@ -2207,9 +2228,25 @@ func getJumpCondition(op opcode.Opcode, a, b *big.Int) bool {
 	}
 }
 
+// throw throws a newly constructed primitive stackitem that is not yet counted
+// in v.refs. It adds 1 to the returned refs delta, so it only accepts and counts
+// primitive stackitems (not compound items like Array).
 func (v *VM) throw(item stackitem.Item) int {
+	v.refs.Add(item)
+	return v.throwCounted(item) + 1
+}
+
+// throwCounted throws an exception item that already owns a counted reference in v.refs.
+func (v *VM) throwCounted(item stackitem.Item) int {
+	var refsDelta int
+	if v.retainedException != nil {
+		r := v.refs
+		v.refs.Remove(v.retainedException)
+		v.retainedException = nil
+		refsDelta = int(r - v.refs)
+	}
 	v.uncaughtException = item
-	return v.handleException()
+	return refsDelta + v.handleException()
 }
 
 // Call calls a method by offset using the new execution context.
@@ -2247,17 +2284,21 @@ func getJumpOffset(ctx *Context, parameter []byte) int {
 }
 
 func (v *VM) handleException() int {
+	r := v.refs
 	for pop := 0; pop < len(v.istack); pop++ {
 		ictx := v.istack[len(v.istack)-1-pop]
 		for j := 0; j < ictx.tryStack.Len(); j++ {
 			e := ictx.tryStack.Peek(j)
 			ectx := e.Value().(*exceptionHandlingContext)
 			if ectx.State == eFinally || (ectx.State == eCatch && !ectx.HasFinally()) {
+				if ectx.pendingException != nil {
+					v.refs.Remove(ectx.pendingException)
+					ectx.pendingException = nil
+				}
 				ictx.tryStack.Pop()
 				j = -1
 				continue
 			}
-			r := v.refs
 			for range pop {
 				ctx := v.istack[len(v.istack)-1]
 				v.istack = v.istack[:len(v.istack)-1]
@@ -2267,18 +2308,18 @@ func (v *VM) handleException() int {
 			v.estack = ictx.sc.estack
 			if ectx.State == eTry && ectx.HasCatch() {
 				ectx.State = eCatch
-				r = v.refs
-				v.estack.PushItem(v.uncaughtException)
-				refsDelta += v.refs - r
+				v.estack.pushItemCounted(v.uncaughtException, 0)
 				v.uncaughtException = nil
 				ictx.Jump(ectx.CatchOffset)
 			} else {
 				ectx.State = eFinally
+				ectx.pendingException = v.uncaughtException
 				ictx.Jump(ectx.FinallyOffset)
 			}
 			return int(refsDelta)
 		}
 	}
+	v.refs.Remove(v.uncaughtException)
 	throwUnhandledException(v.uncaughtException)
 	panic("bug: unreachable")
 }

@@ -1,8 +1,13 @@
 package vm
 
 import (
+	"encoding/hex"
+	"math/big"
 	"testing"
 
+	"github.com/nspcc-dev/neo-go/pkg/smartcontract/callflag"
+	"github.com/nspcc-dev/neo-go/pkg/smartcontract/trigger"
+	"github.com/nspcc-dev/neo-go/pkg/util"
 	"github.com/nspcc-dev/neo-go/pkg/vm/opcode"
 	"github.com/nspcc-dev/neo-go/pkg/vm/stackitem"
 	"github.com/nspcc-dev/neo-go/pkg/vm/vmstate"
@@ -492,6 +497,293 @@ func TestRefCounterSetItemException(t *testing.T) {
 	require.Equal(t, vmstate.Halt, v.state)
 	require.Equal(t, 1, v.estack.Len())
 	require.Equal(t, 1, int(v.refs))
+}
+
+// Ref. https://github.com/neo-project/neo-vm/pull/607.
+func TestRefCounterPendingException_Compat(t *testing.T) {
+	t.Run("FinallyRethrowTransfersCompoundWithoutRecountingChildren", func(t *testing.T) {
+		prog := []byte{
+			byte(opcode.TRY), 10, 0,
+			byte(opcode.TRY), 0, 6,
+			byte(opcode.PUSH1),
+			byte(opcode.NEWARRAY),
+			byte(opcode.THROW),
+			byte(opcode.ENDFINALLY),
+			byte(opcode.DROP),
+			byte(opcode.ENDTRY), 2,
+			byte(opcode.RET),
+		}
+		v := load(prog)
+		var lastDelta int
+		v.SetPriceGetter(func(_ opcode.Opcode, params *OpcodePriceParams) int64 {
+			if params != nil {
+				lastDelta = params.RefsDelta
+			}
+			return 0
+		})
+
+		for range 5 {
+			require.NoError(t, v.StepInto())
+		}
+		require.Equal(t, 2, int(v.refs))
+		require.Equal(t, 0, lastDelta)
+
+		require.NoError(t, v.StepInto()) // ENDFINALLY
+		require.Equal(t, 2, int(v.refs))
+		require.Equal(t, 0, lastDelta)
+
+		runVM(t, v)
+		require.Equal(t, 0, int(v.refs))
+	})
+
+	t.Run("ThrowInsideFinallyReplacesPendingException", func(t *testing.T) {
+		prog := []byte{
+			byte(opcode.TRY), 11, 0,
+			byte(opcode.TRY), 0, 5,
+			byte(opcode.PUSH1),
+			byte(opcode.THROW),
+			byte(opcode.PUSH2),
+			byte(opcode.THROW),
+			byte(opcode.ENDFINALLY),
+			byte(opcode.ENDTRY), 2,
+			byte(opcode.RET),
+		}
+		v := load(prog)
+		var lastDelta int
+		v.SetPriceGetter(func(_ opcode.Opcode, params *OpcodePriceParams) int64 {
+			if params != nil {
+				lastDelta = params.RefsDelta
+			}
+			return 0
+		})
+		for range 4 {
+			require.NoError(t, v.StepInto())
+		}
+		require.Equal(t, 1, int(v.refs))
+		require.Equal(t, 0, lastDelta)
+
+		require.NoError(t, v.StepInto()) // PUSH2
+		require.NoError(t, v.StepInto()) // THROW replaces pending exception
+		require.Equal(t, 1, int(v.refs))
+		require.Equal(t, 1, lastDelta)
+
+		runVM(t, v)
+		require.Equal(t, big.NewInt(2), v.estack.Top().BigInt())
+		require.Equal(t, 1, int(v.refs))
+	})
+
+	t.Run("SharedExceptionReferenceIsReleasedOnRethrow", func(t *testing.T) {
+		prog := []byte{
+			byte(opcode.INITSSLOT), 1,
+			byte(opcode.PUSH1),
+			byte(opcode.NEWARRAY),
+			byte(opcode.STSFLD0),
+			byte(opcode.TRY), 0, 5,
+			byte(opcode.LDSFLD0),
+			byte(opcode.THROW),
+			byte(opcode.ENDFINALLY),
+		}
+		v := load(prog)
+		for range 7 {
+			require.NoError(t, v.StepInto())
+		}
+		require.Equal(t, 3, int(v.refs))
+
+		require.Error(t, v.StepInto())
+		require.Equal(t, vmstate.Fault, v.state)
+		require.Equal(t, 2, int(v.refs))
+	})
+
+	t.Run("CatchInsideFinallyRetKeepsOriginalExceptionVisible", func(t *testing.T) {
+		prog := []byte{
+			byte(opcode.TRY), 0, 5,
+			byte(opcode.PUSH1),
+			byte(opcode.THROW),
+			byte(opcode.TRY), 5, 0,
+			byte(opcode.PUSH2),
+			byte(opcode.THROW),
+			byte(opcode.DROP),
+			byte(opcode.ENDTRY), 2,
+			byte(opcode.RET),
+		}
+		v := load(prog)
+		var unloadCalled, unloadCommit bool
+		v.Context().sc.onUnload = func(_ *VM, _ *Context, commit bool) error {
+			unloadCalled = true
+			unloadCommit = commit
+			return nil
+		}
+		for range 3 {
+			require.NoError(t, v.StepInto())
+		}
+		require.Equal(t, 5, v.Context().NextIP())
+		require.Equal(t, stackitem.Make(1), v.uncaughtException)
+
+		for range 3 {
+			require.NoError(t, v.StepInto())
+		}
+		require.Equal(t, 10, v.Context().NextIP())
+		require.Nil(t, v.uncaughtException)
+
+		require.NoError(t, v.StepInto()) // DROP
+		require.NoError(t, v.StepInto()) // ENDTRY
+		require.NoError(t, v.StepInto()) // RET
+		require.Equal(t, vmstate.Halt, v.state)
+		require.Equal(t, 0, int(v.refs))
+		require.Equal(t, stackitem.Make(1), v.uncaughtException)
+		require.True(t, unloadCalled)
+		require.False(t, unloadCommit)
+	})
+
+	t.Run("ChildRetFromPendingFinallyIsNotRethrownByParentFinally", func(t *testing.T) {
+		prog := []byte{
+			byte(opcode.TRY), 0, 8,
+			byte(opcode.CALL), 8,
+			byte(opcode.ENDTRY), 5,
+			byte(opcode.NOP),
+			byte(opcode.ENDFINALLY),
+			byte(opcode.NOP),
+			byte(opcode.RET),
+			byte(opcode.TRY), 0, 5,
+			byte(opcode.PUSH1),
+			byte(opcode.THROW),
+			byte(opcode.RET),
+		}
+		v := load(prog)
+		runVM(t, v)
+		require.Equal(t, 0, int(v.refs))
+		require.Equal(t, stackitem.Make(1), v.uncaughtException)
+	})
+
+	t.Run("CallerThrowReleasesRetainedException", func(t *testing.T) {
+		prog := []byte{
+			byte(opcode.CALL), 11,
+			byte(opcode.TRY), 5, 0,
+			byte(opcode.PUSH3),
+			byte(opcode.THROW),
+			byte(opcode.DROP),
+			byte(opcode.ENDTRY), 2,
+			byte(opcode.RET),
+			byte(opcode.TRY), 0, 14,
+			byte(opcode.TRY), 0, 6,
+			byte(opcode.PUSH1),
+			byte(opcode.NEWARRAY),
+			byte(opcode.THROW),
+			byte(opcode.TRY), 0, 5,
+			byte(opcode.PUSH2),
+			byte(opcode.THROW),
+			byte(opcode.RET),
+		}
+		stepToCaller := func(t *testing.T) *VM {
+			v := load(prog)
+			for v.Context().NextIP() != 2 {
+				require.NoError(t, v.StepInto())
+			}
+			require.Equal(t, stackitem.Make(2), v.uncaughtException)
+			require.Equal(t, stackitem.Make(2), v.retainedException)
+			require.Equal(t, 1, int(v.refs))
+			return v
+		}
+
+		v := stepToCaller(t)
+		var throwDelta int
+		v.SetPriceGetter(func(op opcode.Opcode, params *OpcodePriceParams) int64 {
+			if op == opcode.THROW && params != nil {
+				throwDelta = params.RefsDelta
+			}
+			return 0
+		})
+		runVM(t, v)
+		require.Equal(t, 1, throwDelta)
+		require.Nil(t, v.uncaughtException)
+		require.Nil(t, v.retainedException)
+		require.Equal(t, 0, int(v.refs))
+
+		vReset := stepToCaller(t)
+		vReset.Reset(trigger.Application)
+		require.Nil(t, vReset.uncaughtException)
+		require.Nil(t, vReset.retainedException)
+		require.Equal(t, 0, int(vReset.refs))
+	})
+
+	t.Run("MaxStackSize", func(t *testing.T) {
+		hexCases := []struct {
+			name       string
+			scriptHex  string
+			checkUpper bool
+		}{
+			{
+				// Pending finally appends 200,000 nested arrays to thrown array, then ENDFINALLY into outer catch.
+				name:       "GrowingPendingExceptionGraphTripsMaxStackSize",
+				scriptHex:  "5702003B29003C000000000F000000C24A7011C03A02400D03007168C24A70CF69260A699D7123F5FFFFFF3F4540",
+				checkUpper: true,
+			},
+			{
+				// Same growing pending finally graph, exiting directly via RET instead of ENDFINALLY.
+				name:      "DirectRetFromFinallyWithGrowingPendingException",
+				scriptHex: "5702003B29003C000000000F000000C24A7011C03A02400D03007168C24A70CF69260A699D7123F5FFFFFF404540",
+			},
+			{
+				// Same-context CALL packs caller array into pending finally and returns via RET; caller grows it.
+				name:      "ChildCallRetCountsUncaughtException",
+				scriptHex: "570200C24A70341602400D03007168C24A70CF692607699D7122F5403B000611C03A40",
+			},
+			{
+				// Same child CALL pattern with a nested catch clearing uncaughtException before RET.
+				name:      "ChildNestedCatchRetCountsOuterException",
+				scriptHex: "570200C24A70341602400D03007168C24A70CF692607699D7122F5403B000611C03A3B0500123A453D0240",
+			},
+		}
+		for _, tc := range hexCases {
+			t.Run(tc.name, func(t *testing.T) {
+				script, err := hex.DecodeString(tc.scriptHex)
+				require.NoError(t, err)
+				v := load(script)
+				checkVMFailedWithError(t, v, "stack is too big")
+				require.NotNil(t, v.uncaughtException)
+				require.Greater(t, int(v.refs), MaxStackSize)
+				if tc.checkUpper {
+					require.LessOrEqual(t, int(v.refs), MaxStackSize+1)
+				}
+			})
+		}
+
+		t.Run("CrossContextRetCountsUncaughtException", func(t *testing.T) {
+			caller := []byte{
+				byte(opcode.INITSLOT), 2, 0,
+				byte(opcode.STLOC0),
+				byte(opcode.PUSHINT32), 0x40, 0x0d, 0x03, 0x00,
+				byte(opcode.STLOC1),
+				byte(opcode.LDLOC0),
+				byte(opcode.NEWARRAY0),
+				byte(opcode.DUP),
+				byte(opcode.STLOC0),
+				byte(opcode.APPEND),
+				byte(opcode.LDLOC1),
+				byte(opcode.JMPIFNOT), 7,
+				byte(opcode.LDLOC1),
+				byte(opcode.DEC),
+				byte(opcode.STLOC1),
+				byte(opcode.JMP), 0xf5,
+				byte(opcode.RET),
+			}
+			callee := []byte{
+				byte(opcode.NEWARRAY0),
+				byte(opcode.DUP),
+				byte(opcode.PUSH1),
+				byte(opcode.PACK),
+				byte(opcode.TRY), 0, 4,
+				byte(opcode.THROW),
+				byte(opcode.RET),
+			}
+			v := newTestVM()
+			v.LoadScript(caller)
+			v.LoadScriptWithHash(callee, util.Uint160{}, callflag.NoneFlag)
+			checkVMFailedWithError(t, v, "stack is too big")
+			require.NotNil(t, v.uncaughtException)
+			require.Greater(t, int(v.refs), MaxStackSize)
+		})
+	})
 }
 
 func BenchmarkRefCounter_Add(b *testing.B) {

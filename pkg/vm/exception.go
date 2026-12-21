@@ -22,6 +22,8 @@ type exceptionHandlingContext struct {
 	FinallyOffset int
 	EndOffset     int
 	State         exceptionHandlingState
+	// pendingException is the exception (already counted in refs) waiting to be rethrown after finally completes.
+	pendingException stackitem.Item
 }
 
 func newExceptionHandlingContext(cOffset, fOffset int) *exceptionHandlingContext {
