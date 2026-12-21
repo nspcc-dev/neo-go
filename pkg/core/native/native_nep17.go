@@ -7,6 +7,7 @@ import (
 
 	"github.com/nspcc-dev/neo-go/pkg/config"
 	"github.com/nspcc-dev/neo-go/pkg/core/dao"
+	"github.com/nspcc-dev/neo-go/pkg/core/fee"
 	"github.com/nspcc-dev/neo-go/pkg/core/interop"
 	"github.com/nspcc-dev/neo-go/pkg/core/interop/contract"
 	"github.com/nspcc-dev/neo-go/pkg/core/interop/runtime"
@@ -232,6 +233,12 @@ func (c *nep17TokenNative) postTransfer(ic *interop.Context, from, to *util.Uint
 	if err != nil {
 		continuation()
 		return
+	}
+	if ic.IsHardforkEnabled(config.HFIara) {
+		// Account for the receiver's blocked and whitelist checks.
+		if err := ic.VM.AddFemtoGas(ic.BaseExecFee() * 2 * fee.DiskAccess); err != nil {
+			panic(err)
+		}
 	}
 
 	fromArg := stackitem.Item(stackitem.Null{})
