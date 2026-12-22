@@ -51,6 +51,9 @@ func (p *ProofWithKey) DecodeBinary(r *io.BinReader) {
 	sz := r.ReadVarUint()
 	for range sz {
 		p.Proof = append(p.Proof, r.ReadVarBytes())
+		if r.Err != nil {
+			return
+		}
 	}
 }
 
