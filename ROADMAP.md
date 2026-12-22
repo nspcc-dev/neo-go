@@ -7,12 +7,12 @@ functionality.
 ## Versions 0.7X.Y (as needed)
 * Neo 2.0 support (bug fixes, minor functionality additions)
 
-## Version 0.125.0 (~Feb 2027)
+## Version 0.126.0 (~Feb 2027)
  * Iara hardfork finalization
  * protocol updates
  * bug fixes
 
-## Version 1.0 (2026, TBD)
+## Version 1.0 (2027, TBD)
  * stable version
 
 # Deprecated functionality
