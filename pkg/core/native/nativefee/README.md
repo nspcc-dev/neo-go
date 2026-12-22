@@ -6,6 +6,7 @@ contract method prices.
 ## Content and format
 
 - `management_test.go` contains ContractManagement benchmark generators.
+- `designate_test.go` contains RoleManagement benchmark generators.
 - `bench_test.go` sets up native contract benchmark contexts.
 - `prices_test.go` measures the NOP baseline and writes the generated CSV files.
 - `benchmark_results/<contract>/<method>.csv` contains measurements for one
@@ -24,6 +25,8 @@ divided by the NOP execution time. Other columns describe the measured parameter
 | `manifestsize` | Serialized JSON manifest size in bytes, varied through its name length. |
 | `groupcount`, `permissioncount`, `standardcount`, `trustcount` | Corresponding manifest entries. |
 | `methodcount`, `eventcount`, `paramcount` | ABI methods, events, or method parameters. |
+| `nodecount` | Number of returned designated public keys. |
+| `oldnodecount`, `newnodecount` | Number of public keys in the previous and new role assignments. |
 
 Parameter sweeps vary one input at a time. `GetContract` also includes a case with
 the maximum permission count and the largest NEF that fits the remaining size

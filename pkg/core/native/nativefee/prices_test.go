@@ -73,6 +73,13 @@ var dynamicGenerators = map[string][]depGenerator{
 		{"eventcount", genManagementEventCount},
 		{"paramcount", genManagementParamCount},
 	},
+	nativenames.Designation + ".GetDesignatedByRole": {
+		{"nodecount", genDesignateGetDesignatedByRole},
+	},
+	nativenames.Designation + ".DesignateAsRole": {
+		{"oldnodecount", genDesignateAsRoleOldNodeCount},
+		{"newnodecount", genDesignateAsRoleNewNodeCount},
+	},
 }
 
 type depGenerator struct {
