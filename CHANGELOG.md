@@ -2,6 +2,66 @@
 
 This document outlines major changes between releases.
 
+## 0.125.0 "Encapsulation" (23 Dec 2026)
+
+This version focuses on C# node compatibility fixes, security hardening and Iara
+preview updates. It solves a number of potential state difference issues across
+VM, interops and native contracts and fixes an OOM possibility due to missing
+VM exceptions refcounting. It preserves states compatibility with C# node
+v3.11.6 for existing chains.
+
+No configuration update is required on upgrade for N3 networks. Resync is
+required for N3 mainnet only if you'd like to get a compatible notifications
+state for `Designation` event of native RoleManagement contract (see #4587).
+Other than that no resync is required if you upgrade the node before Huyao
+enabling height. NeoFS node operators should update their configurations with
+the rescheduled Huyao hardfork activation heights: block 21475000 for NeoFS
+mainnet and block 20900000 for NeoFS testnet (no resync is needed if you upgrade
+before these heights).
+
+New features:
+ * `AccountBlocked` and `AccountUnblocked` notifications in native Policy
+   contract enabled from Iara (#4551)
+
+Behaviour changes:
+ * `AllowNotify` call flag is required for native Policy's `unblockAccount`
+   starting from Iara (#4551)
+ * reject NAT64 and non-global 6to4 IP addresses in Oracle service (#4565)
+ * reduce VM invocation stack size limit from 1024 to 128 starting from Iara
+   (#4566)
+ * reschedule Huyao hardfork activation heights for NeoFS networks (#4582)
+ * check committee signature before arguments processing in native contracts
+   (#4563)
+ * validate `System.Contract.CreateMultisigAccount` key array bounds early
+   (#4563)
+ * count references of pending exceptions (#4601)
+
+Improvements:
+ * NeoFS SDK dependency upgrade to RC25 (#4537)
+ * log RPC request parameters as JSON cropped to 100 bytes (#4532)
+ * include sender balance details in mempool verification errors (#4557)
+
+Bugs fixed:
+ * order-dependent compiler unit-test failure (#4530)
+ * panic in `(*neotest.Executor).SignTx` on empty signers list (#4538)
+ * NeoFS client connection initialization settings are ignored (#4555)
+ * `AppExecResult` binary encoding mutates `VMState` when invocations are saved
+   (#4559)
+ * incompatibility in native StdLib's `base58Decode`, `base58CheckDecode` and
+   `stringSplit` on empty inputs (#4567)
+ * non-ByteString map keys are accepted by `stackitem.ToJSON` and native
+   StdLib's `jsonSerialize` (#4568)
+ * `System.Runtime.GetCallingScriptHash` pushes zero hash instead of Null at
+   the entry context (#4569)
+ * panic or empty result in `findstates` RPC handler on non-positive `count`
+   (#4580)
+ * sorted instead of argument-ordered `New` node list in native RoleManagement's
+   `Designation` event (#4587)
+ * uncatchable panic on non-int32 out-of-range index in `PICKITEM`/`SETITEM` VM
+   instructions (#4570)
+ * `rolemgmt.DesignationEvent` fails to decode post-Echidna `Designation`
+   events (#4588)
+
 ## 0.124.0 "Distribution" (02 Dec 2026)
 
 This version finalizes Huyao hardfork preserving the full compatibility with
