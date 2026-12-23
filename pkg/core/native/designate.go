@@ -11,6 +11,7 @@ import (
 
 	"github.com/nspcc-dev/neo-go/pkg/config"
 	"github.com/nspcc-dev/neo-go/pkg/core/dao"
+	"github.com/nspcc-dev/neo-go/pkg/core/fee"
 	"github.com/nspcc-dev/neo-go/pkg/core/interop"
 	"github.com/nspcc-dev/neo-go/pkg/core/native/nativeids"
 	"github.com/nspcc-dev/neo-go/pkg/core/native/nativenames"
@@ -69,6 +70,9 @@ const (
 	// maxNodeCount is the maximum number of nodes to set the role for.
 	maxNodeCount = 32
 
+	// designationPricePerKey is the per-key processing price since Iara in 10^-11 GAS units.
+	designationPricePerKey = 887355
+
 	// DesignationEventName is the name of the designation event.
 	DesignationEventName = "Designation"
 )
@@ -109,13 +113,18 @@ func NewDesignate(initialNodeRoles map[noderoles.Role]keys.PublicKeys) *Designat
 	desc := NewDescriptor("getDesignatedByRole", smartcontract.ArrayType,
 		manifest.NewParameter("role", smartcontract.IntegerType),
 		manifest.NewParameter("index", smartcontract.IntegerType))
-	md := NewMethodAndPrice(s.getDesignatedByRole, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
+	md := NewMethodAndPrice(s.getDesignatedByRole, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates, config.HFDefault, config.HFIara)
+	s.AddMethod(md, desc)
+	md = NewMethodAndPrice(s.getDesignatedByRole, 2*fee.DiskAccess /*current block index + designation lookup*/, callflag.ReadStates, config.HFIara)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("designateAsRole", smartcontract.VoidType,
 		manifest.NewParameter("role", smartcontract.IntegerType),
 		manifest.NewParameter("nodes", smartcontract.ArrayType))
-	md = NewMethodAndPrice(s.designateAsRole, (1<<15)*vm.OpcodePriceMultiplier, callflag.States|callflag.AllowNotify)
+	md = NewMethodAndPrice(s.designateAsRole, (1<<15)*vm.OpcodePriceMultiplier, callflag.States|callflag.AllowNotify, config.HFDefault, config.HFIara)
+	md.CommitteeOnly = true
+	s.AddMethod(md, desc)
+	md = NewMethodAndPrice(s.designateAsRole, 4*fee.DiskAccess /*committee + new designation + current block index + old designation*/, callflag.States|callflag.AllowNotify, config.HFIara)
 	md.CommitteeOnly = true
 	s.AddMethod(md, desc)
 
@@ -253,6 +262,11 @@ func (s *Designate) getDesignatedByRole(ic *interop.Context, args []stackitem.It
 	pubs, _, err := s.GetDesignatedByRole(ic.DAO, r, uint32(index))
 	if err != nil {
 		panic(err)
+	}
+	if ic.IsHardforkEnabled(config.HFIara) {
+		if err := ic.VM.AddFemtoGas(ic.BaseExecFee() * designationPricePerKey * int64(len(pubs))); err != nil {
+			panic(err)
+		}
 	}
 	return pubsToArray(pubs)
 }
@@ -393,8 +407,15 @@ func (s *Designate) designateAsRole(ic *interop.Context, args []stackitem.Item) 
 	if !ok {
 		panic(ErrInvalidRole)
 	}
-	if arr, ok := args[1].Value().([]stackitem.Item); ok && len(arr) > maxNodeCount {
-		panic(ErrLargeNodeList)
+	if arr, ok := args[1].Value().([]stackitem.Item); ok {
+		if ic.IsHardforkEnabled(config.HFIara) {
+			if err := ic.VM.AddFemtoGas(ic.BaseExecFee() * designationPricePerKey * int64(len(arr))); err != nil {
+				panic(err)
+			}
+		}
+		if len(arr) > maxNodeCount {
+			panic(ErrLargeNodeList)
+		}
 	}
 	var ns NodeList
 	if err := ns.FromStackItem(args[1]); err != nil {
@@ -456,6 +477,11 @@ func (s *Designate) DesignateAsRole(ic *interop.Context, r noderoles.Role, pubs 
 		old, _, err := s.GetDesignatedByRole(ic.DAO, r, ic.Block.Index)
 		if err != nil {
 			return fmt.Errorf("failed to get old nodes for role %d: %w", r, err)
+		}
+		if ic.IsHardforkEnabled(config.HFIara) {
+			if err := ic.VM.AddFemtoGas(ic.BaseExecFee() * designationPricePerKey * int64(len(old))); err != nil {
+				return err
+			}
 		}
 		ntf.Append(pubsToArray(old))
 		ntf.Append(pubsToArray(pubs))

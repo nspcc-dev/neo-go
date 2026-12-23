@@ -73,3 +73,18 @@ Prices apply from Iara. CPU coefficients use ×1000 NOP precision.
 `N` is the number of storage items deleted from the contract's storage. The
 per-item fee charges for cleanup work even if execution later faults and the
 deletions are rolled back.
+
+### RoleManagement
+
+| Method | Fee model | Basis |
+| --- | ---: | --- |
+| `getDesignatedByRole` | `2 * S + K * N` | Current block index lookup, designation range query, and public key processing. |
+| `designateAsRole` | `4 * S + K * (Nnew + Nold)` | Committee lookup, new designation read/update, current block index lookup, old designation range query, and public key processing. |
+
+`N` is the number of returned keys; `Nnew` and `Nold` are the numbers of keys in
+the new and previous assignments.
+
+`K = 887355` (`887.355 NOPs`): the arithmetic mean of the fitted coefficients
+`925058` for returned keys, `848194` for old keys, and `888811` for new keys,
+rounded up. The coefficients are fitted from `GetDesignatedByRole.csv` and
+`DesignateAsRole.csv` using `models.ipynb`.
