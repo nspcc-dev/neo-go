@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/nspcc-dev/neo-go/internal/fakechain"
+	"github.com/nspcc-dev/neo-go/pkg/config"
 	"github.com/nspcc-dev/neo-go/pkg/config/netmode"
 	"github.com/nspcc-dev/neo-go/pkg/core/block"
 	"github.com/nspcc-dev/neo-go/pkg/core/dao"
@@ -69,14 +70,14 @@ func subSlice(arr []stackitem.Item, indices []int) []stackitem.Item {
 	return result
 }
 
-func initCheckMultisigVMNoArgs(container *transaction.Transaction) *vm.VM {
+func initCheckMultisigVMNoArgs(container *transaction.Transaction, cfg func(*config.Blockchain)) *vm.VM {
 	buf := make([]byte, 5)
 	buf[0] = byte(opcode.SYSCALL)
 	binary.LittleEndian.PutUint32(buf[1:], neoCryptoCheckMultisigID)
 
 	ic := interop.NewContext(
 		trigger.Verification,
-		fakechain.NewFakeChain(),
+		fakechain.NewFakeChainWithCustomCfg(cfg),
 		dao.NewSimple(storage.NewMemoryStore(), false),
 		interop.DefaultBaseExecFee*vm.ExecFeeFactorMultiplier, native.DefaultStoragePrice*vm.ExecFeeFactorMultiplier, nil, nil, nil, nil,
 		container,
@@ -88,12 +89,12 @@ func initCheckMultisigVMNoArgs(container *transaction.Transaction) *vm.VM {
 	return v
 }
 
-func initCHECKMULTISIGVM(t *testing.T, n int, ik, is []int) *vm.VM {
+func initCHECKMULTISIGVM(t *testing.T, n int, ik, is []int, cfg func(*config.Blockchain)) *vm.VM {
 	tx := transaction.New([]byte("NEO - An Open Network For Smart Economy"), 10)
 	tx.Signers = []transaction.Signer{{Account: util.Uint160{1, 2, 3}}}
 	tx.Scripts = []transaction.Witness{{}}
 
-	v := initCheckMultisigVMNoArgs(tx)
+	v := initCheckMultisigVMNoArgs(tx, cfg)
 
 	pubs, sigs, _, err := initCHECKMULTISIG(hash.NetSha256(uint32(netmode.UnitTestNet), tx), n)
 	require.NoError(t, err)
@@ -107,8 +108,17 @@ func initCHECKMULTISIGVM(t *testing.T, n int, ik, is []int) *vm.VM {
 	return v
 }
 
-func testCHECKMULTISIGGood(t *testing.T, n int, is []int) {
-	v := initCHECKMULTISIGVM(t, n, nil, is)
+func iaraCfg(isIara bool) func(*config.Blockchain) {
+	if !isIara {
+		return nil
+	}
+	return func(c *config.Blockchain) {
+		c.Hardforks = map[string]uint32{config.HFIara.String(): 0}
+	}
+}
+
+func testCHECKMULTISIGGood(t *testing.T, n int, is []int, cfg func(*config.Blockchain)) {
+	v := initCHECKMULTISIGVM(t, n, nil, is, cfg)
 
 	require.NoError(t, v.Run())
 	assert.Equal(t, 1, v.Estack().Len())
@@ -116,21 +126,23 @@ func testCHECKMULTISIGGood(t *testing.T, n int, is []int) {
 }
 
 func TestECDSASecp256r1CheckMultisigGood(t *testing.T) {
-	testCurveCHECKMULTISIGGood(t)
+	t.Run("pre-Iara", func(t *testing.T) { testCurveCHECKMULTISIGGood(t, false) })
+	t.Run("post-Iara", func(t *testing.T) { testCurveCHECKMULTISIGGood(t, true) })
 }
 
-func testCurveCHECKMULTISIGGood(t *testing.T) {
-	t.Run("3_1", func(t *testing.T) { testCHECKMULTISIGGood(t, 3, []int{1}) })
-	t.Run("2_2", func(t *testing.T) { testCHECKMULTISIGGood(t, 2, []int{0, 1}) })
-	t.Run("3_3", func(t *testing.T) { testCHECKMULTISIGGood(t, 3, []int{0, 1, 2}) })
-	t.Run("3_2", func(t *testing.T) { testCHECKMULTISIGGood(t, 3, []int{0, 2}) })
-	t.Run("4_2", func(t *testing.T) { testCHECKMULTISIGGood(t, 4, []int{0, 2}) })
-	t.Run("10_7", func(t *testing.T) { testCHECKMULTISIGGood(t, 10, []int{2, 3, 4, 5, 6, 8, 9}) })
-	t.Run("12_9", func(t *testing.T) { testCHECKMULTISIGGood(t, 12, []int{0, 1, 4, 5, 6, 7, 8, 9}) })
+func testCurveCHECKMULTISIGGood(t *testing.T, isIara bool) {
+	cfg := iaraCfg(isIara)
+	t.Run("3_1", func(t *testing.T) { testCHECKMULTISIGGood(t, 3, []int{1}, cfg) })
+	t.Run("2_2", func(t *testing.T) { testCHECKMULTISIGGood(t, 2, []int{0, 1}, cfg) })
+	t.Run("3_3", func(t *testing.T) { testCHECKMULTISIGGood(t, 3, []int{0, 1, 2}, cfg) })
+	t.Run("3_2", func(t *testing.T) { testCHECKMULTISIGGood(t, 3, []int{0, 2}, cfg) })
+	t.Run("4_2", func(t *testing.T) { testCHECKMULTISIGGood(t, 4, []int{0, 2}, cfg) })
+	t.Run("10_7", func(t *testing.T) { testCHECKMULTISIGGood(t, 10, []int{2, 3, 4, 5, 6, 8, 9}, cfg) })
+	t.Run("12_9", func(t *testing.T) { testCHECKMULTISIGGood(t, 12, []int{0, 1, 4, 5, 6, 7, 8, 9}, cfg) })
 }
 
-func testCHECKMULTISIGBad(t *testing.T, isErr bool, n int, ik, is []int) {
-	v := initCHECKMULTISIGVM(t, n, ik, is)
+func testCHECKMULTISIGBad(t *testing.T, isErr bool, n int, ik, is []int, cfg func(*config.Blockchain)) {
+	v := initCHECKMULTISIGVM(t, n, ik, is, cfg)
 
 	if isErr {
 		require.Error(t, v.Run())
@@ -142,14 +154,16 @@ func testCHECKMULTISIGBad(t *testing.T, isErr bool, n int, ik, is []int) {
 }
 
 func TestECDSASecp256r1CheckMultisigBad(t *testing.T) {
-	testCurveCHECKMULTISIGBad(t)
+	t.Run("pre-Iara", func(t *testing.T) { testCurveCHECKMULTISIGBad(t, false) })
+	t.Run("post-Iara", func(t *testing.T) { testCurveCHECKMULTISIGBad(t, true) })
 }
 
-func testCurveCHECKMULTISIGBad(t *testing.T) {
-	t.Run("1_1 wrong signature", func(t *testing.T) { testCHECKMULTISIGBad(t, false, 2, []int{0}, []int{1}) })
-	t.Run("3_2 wrong order", func(t *testing.T) { testCHECKMULTISIGBad(t, false, 3, []int{0, 2}, []int{2, 0}) })
-	t.Run("3_2 duplicate sig", func(t *testing.T) { testCHECKMULTISIGBad(t, false, 3, nil, []int{0, 0}) })
-	t.Run("1_2 too many signatures", func(t *testing.T) { testCHECKMULTISIGBad(t, true, 2, []int{0}, []int{0, 1}) })
+func testCurveCHECKMULTISIGBad(t *testing.T, isIara bool) {
+	cfg := iaraCfg(isIara)
+	t.Run("1_1 wrong signature", func(t *testing.T) { testCHECKMULTISIGBad(t, false, 2, []int{0}, []int{1}, cfg) })
+	t.Run("3_2 wrong order", func(t *testing.T) { testCHECKMULTISIGBad(t, false, 3, []int{0, 2}, []int{2, 0}, cfg) })
+	t.Run("3_2 duplicate sig", func(t *testing.T) { testCHECKMULTISIGBad(t, false, 3, nil, []int{0, 0}, cfg) })
+	t.Run("1_2 too many signatures", func(t *testing.T) { testCHECKMULTISIGBad(t, true, 2, []int{0}, []int{0, 1}, cfg) })
 	t.Run("too many signatures fee before Huyao", func(t *testing.T) {
 		bw := io.NewBufBinWriter()
 		emit.Bytes(bw.BinWriter, []byte{})
@@ -162,7 +176,7 @@ func testCurveCHECKMULTISIGBad(t *testing.T) {
 		require.NoError(t, bw.Err)
 		script := bw.Bytes()
 
-		v := initCheckMultisigVMNoArgs(transaction.New(script, 0))
+		v := initCheckMultisigVMNoArgs(transaction.New(script, 0), cfg)
 		v.LoadWithFlags(script, callflag.NoneFlag)
 		for v.Context().NextIP() < syscallOffset {
 			require.NoError(t, v.Step())
@@ -175,30 +189,86 @@ func testCurveCHECKMULTISIGBad(t *testing.T) {
 		require.Zero(t, v.GasConsumed()-gasBefore)
 	})
 	t.Run("gas limit exceeded", func(t *testing.T) {
-		v := initCHECKMULTISIGVM(t, 1, []int{0}, []int{0})
+		v := initCHECKMULTISIGVM(t, 1, []int{0}, []int{0}, cfg)
 		v.SetGasLimit(fee.ECDSAVerifyPreHuyao - 1)
 		require.Error(t, v.Run())
 	})
 
-	msg := []byte("NEO - An Open Network For Smart Economy")
-	pubs, sigs, _, err := initCHECKMULTISIG(hash.Sha256(msg), 1)
-	require.NoError(t, err)
-	arr := stackitem.NewArray([]stackitem.Item{stackitem.NewArray(nil)})
 	tx := transaction.New([]byte("NEO - An Open Network For Smart Economy"), 10)
 	tx.Signers = []transaction.Signer{{Account: util.Uint160{1, 2, 3}}}
 	tx.Scripts = []transaction.Witness{{}}
+	pubs, sigs, _, err := initCHECKMULTISIG(hash.NetSha256(uint32(netmode.UnitTestNet), tx), 2)
+	require.NoError(t, err)
+	arr := stackitem.NewArray([]stackitem.Item{stackitem.NewArray(nil)})
 
 	t.Run("invalid public keys", func(t *testing.T) {
-		v := initCheckMultisigVMNoArgs(tx)
-		v.Estack().PushVal(sigs)
+		v := initCheckMultisigVMNoArgs(tx, cfg)
+		v.Estack().PushVal(sigs[:1])
 		v.Estack().PushVal(arr)
 		require.Error(t, v.Run())
 	})
 	t.Run("invalid signatures", func(t *testing.T) {
-		v := initCheckMultisigVMNoArgs(tx)
+		v := initCheckMultisigVMNoArgs(tx, cfg)
 		v.Estack().PushVal(arr)
-		v.Estack().PushVal(pubs)
+		v.Estack().PushVal(pubs[:1])
 		require.Error(t, v.Run())
+	})
+
+	pk1, pk2 := pubs[0], pubs[1]
+	sig1, sig2 := sigs[0], sigs[1]
+	zeroSig := stackitem.NewByteArray(make([]byte, keys.SignatureLen))
+	invalidKey := stackitem.NewByteArray([]byte{0xff, 0x00, 0x11})
+	offCurve := make([]byte, 65)
+	offCurve[0] = 0x04
+	offCurveKey := stackitem.NewByteArray(offCurve)
+	infinityKey := stackitem.NewByteArray([]byte{0x00})
+
+	run := func(t *testing.T, pkeys, signatures []stackitem.Item, gasLimit int64) (*vm.VM, error) {
+		t.Helper()
+		v := initCheckMultisigVMNoArgs(tx, cfg)
+		v.SetGasLimit(gasLimit)
+		v.Estack().PushVal(signatures)
+		v.Estack().PushVal(pkeys)
+		return v, v.Run()
+	}
+
+	checkInvalidKey := func(t *testing.T, pkeys, signatures []stackitem.Item, errSubstr string, faultPreIara bool) {
+		t.Helper()
+		v, err := run(t, pkeys, signatures, -1)
+		if isIara {
+			require.ErrorContains(t, err, errSubstr)
+			return
+		}
+		if faultPreIara {
+			require.Error(t, err)
+			return
+		}
+		require.NoError(t, err)
+		require.Equal(t, 1, v.Estack().Len())
+		require.True(t, v.Estack().Pop().Bool())
+	}
+
+	t.Run("1-sig trailing invalid key", func(t *testing.T) {
+		checkInvalidKey(t, []stackitem.Item{pk1, pk2, invalidKey}, []stackitem.Item{sig1}, "wrong public key #2", false)
+	})
+	t.Run("2-sig middle invalid key", func(t *testing.T) {
+		checkInvalidKey(t, []stackitem.Item{pk1, invalidKey, pk2}, []stackitem.Item{sig1, sig2}, "wrong public key #1", false)
+	})
+	t.Run("2-sig trailing invalid key", func(t *testing.T) {
+		checkInvalidKey(t, []stackitem.Item{pk1, pk2, invalidKey}, []stackitem.Item{sig1, sig2}, "wrong public key #2", true)
+	})
+	t.Run("2-sig zero sigs trailing invalid key", func(t *testing.T) {
+		checkInvalidKey(t, []stackitem.Item{pk1, pk2, invalidKey}, []stackitem.Item{zeroSig, zeroSig}, "wrong public key #2", true)
+	})
+	t.Run("off-curve uncompressed key", func(t *testing.T) {
+		checkInvalidKey(t, []stackitem.Item{pk1, offCurveKey, pk2}, []stackitem.Item{sig1, sig2}, "wrong public key #1", false)
+	})
+	t.Run("infinity key", func(t *testing.T) {
+		checkInvalidKey(t, []stackitem.Item{pk1, infinityKey, pk2}, []stackitem.Item{sig1, sig2}, "wrong public key #1", false)
+	})
+	t.Run("insufficient gas before key decoding", func(t *testing.T) {
+		_, err := run(t, []stackitem.Item{invalidKey}, []stackitem.Item{sig1}, fee.ECDSAVerifyPreHuyao-1)
+		require.ErrorContains(t, err, vm.ErrGASLimitExceeded.Error())
 	})
 }
 

@@ -7,12 +7,18 @@ import (
 
 	"github.com/nspcc-dev/neo-go/pkg/compiler"
 	"github.com/nspcc-dev/neo-go/pkg/config"
+	"github.com/nspcc-dev/neo-go/pkg/core/interop/interopnames"
 	"github.com/nspcc-dev/neo-go/pkg/core/native/nativehashes"
+	"github.com/nspcc-dev/neo-go/pkg/core/transaction"
+	"github.com/nspcc-dev/neo-go/pkg/crypto/hash"
+	"github.com/nspcc-dev/neo-go/pkg/crypto/keys"
+	"github.com/nspcc-dev/neo-go/pkg/io"
 	"github.com/nspcc-dev/neo-go/pkg/neotest"
 	"github.com/nspcc-dev/neo-go/pkg/neotest/chain"
 	"github.com/nspcc-dev/neo-go/pkg/smartcontract/manifest"
 	"github.com/nspcc-dev/neo-go/pkg/smartcontract/trigger"
 	"github.com/nspcc-dev/neo-go/pkg/vm"
+	"github.com/nspcc-dev/neo-go/pkg/vm/emit"
 	"github.com/nspcc-dev/neo-go/pkg/vm/opcode"
 	"github.com/nspcc-dev/neo-go/pkg/vm/stackitem"
 	"github.com/stretchr/testify/require"
@@ -149,4 +155,43 @@ func TestContext_InvocationStackLimit(t *testing.T) {
 	e.InvokeScriptCheckHALT(t, callNTimes(vm.MaxInvocationStackSize-1), []neotest.Signer{e.Validator})
 	e.InvokeScriptCheckFAULT(t, callNTimes(vm.MaxInvocationStackSize), []neotest.Signer{e.Validator},
 		fmt.Sprintf("invocation stack is too big: %d", vm.MaxInvocationStackSize))
+}
+
+func TestContext_CheckMultisig(t *testing.T) {
+	bc, acc := chain.NewSingle(t)
+	e := neotest.NewExecutor(t, bc, acc, acc)
+	p := e.CommitteeInvoker(nativehashes.PolicyContract)
+
+	priv, err := keys.NewPrivateKey()
+	require.NoError(t, err)
+	invalidKey := []byte{0xff, 0x00, 0x11}
+
+	vw := io.NewBufBinWriter()
+	emit.Int(vw.BinWriter, 1)
+	emit.Bytes(vw.BinWriter, invalidKey)
+	emit.Bytes(vw.BinWriter, priv.PublicKey().Bytes())
+	emit.Int(vw.BinWriter, 2)
+	emit.Syscall(vw.BinWriter, interopnames.SystemCryptoCheckMultisig)
+	require.NoError(t, vw.Err)
+	verifScript := vw.Bytes()
+	scriptHash := hash.Hash160(verifScript)
+
+	tx := transaction.New([]byte{byte(opcode.RET)}, 0)
+	tx.Signers = []transaction.Signer{{Account: scriptHash}}
+	iw := io.NewBufBinWriter()
+	emit.Bytes(iw.BinWriter, priv.SignHashable(uint32(bc.GetConfig().Magic), tx))
+	require.NoError(t, iw.Err)
+	witness := &transaction.Witness{
+		InvocationScript:   iw.Bytes(),
+		VerificationScript: verifScript,
+	}
+
+	require.False(t, bc.IsHardforkEnabled(new(config.HFIara), bc.BlockHeight()+1))
+	_, err = bc.VerifyWitness(scriptHash, tx, witness, 100_000_000)
+	require.NoError(t, err)
+
+	p.Invoke(t, stackitem.Null{}, "activateHardfork", config.HFIara.String(), 1)
+	require.True(t, bc.IsHardforkEnabled(new(config.HFIara), bc.BlockHeight()+1))
+	_, err = bc.VerifyWitness(scriptHash, tx, witness, 100_000_000)
+	require.ErrorContains(t, err, "wrong public key #1")
 }
