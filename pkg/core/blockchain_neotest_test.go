@@ -615,6 +615,34 @@ func TestBlockchain_InitializeNativeCacheWrtNativeActivations(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestBlockchain_GetTestHistoricVM(t *testing.T) {
+	const activationHeight = 2
+	for _, hf := range []config.Hardfork{
+		config.HFEchidna,
+		config.HFFaun,
+		config.HFHuyao,
+	} {
+		t.Run(hf.String(), func(t *testing.T) {
+			bc, acc := chain.NewSingleWithCustomConfig(t, func(c *config.Blockchain) {
+				c.Hardforks = map[string]uint32{
+					hf.String(): activationHeight,
+				}
+			})
+			e := neotest.NewExecutor(t, bc, acc, acc)
+			expectedBaseExecFee := bc.GetBaseExecFee()
+			for range activationHeight + 1 {
+				e.AddNewBlock(t)
+			}
+
+			for _, h := range []uint32{activationHeight, activationHeight + 1} {
+				ic, err := bc.GetTestHistoricVM(trigger.Application, nil, h)
+				require.NoError(t, err)
+				require.Equal(t, expectedBaseExecFee, ic.BaseExecFee())
+			}
+		})
+	}
+}
+
 func TestBlockchain_AddHeaders(t *testing.T) {
 	bc, acc := chain.NewSingleWithCustomConfig(t, func(c *config.Blockchain) {
 		c.StateRootInHeader = true
