@@ -54,6 +54,31 @@ func TestInvoke_MarshalJSON(t *testing.T) {
 	require.Equal(t, result, actual)
 }
 
+func TestInvoke_UnmarshalJSON(t *testing.T) {
+	response := `{"diagnostics":{"storagechanges":[],"invokedcontracts":{"hash":"0x9debb930138344b0fe6cb05c1a4b153be29a0773","call":[{"hash":"0xef4073a0f2b305a38ec4050e4d3d28bc40ea63f5"}]}}}`
+
+	var result Invoke
+	err := json.Unmarshal([]byte(response), &result)
+	require.NoError(t, err)
+	require.Equal(t, "9debb930138344b0fe6cb05c1a4b153be29a0773", result.Diagnostics.Invocations[0].Current.StringLE())
+	require.Equal(t, "ef4073a0f2b305a38ec4050e4d3d28bc40ea63f5", result.Diagnostics.Invocations[0].Calls[0].Current.StringLE())
+
+	response = `{"diagnostics":{"storagechanges":[],"invokedcontracts":[{"hash":"0x9debb930138344b0fe6cb05c1a4b153be29a0773"}]}}`
+	err = json.Unmarshal([]byte(response), &result)
+	require.NoError(t, err)
+	require.Len(t, result.Diagnostics.Invocations, 1)
+
+	response = `{"diagnostics":{"storagechanges":[],"invokedcontracts":[]}}`
+	err = json.Unmarshal([]byte(response), &result)
+	require.NoError(t, err)
+	require.Empty(t, result.Diagnostics.Invocations)
+
+	response = `{"diagnostics":{"storagechanges":[],"invokedcontracts":null}}`
+	err = json.Unmarshal([]byte(response), &result)
+	require.NoError(t, err)
+	require.Nil(t, result.Diagnostics.Invocations)
+}
+
 func TestAppExecToInvocation(t *testing.T) {
 	// With error.
 	someErr := errors.New("some err")
