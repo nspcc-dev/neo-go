@@ -337,8 +337,12 @@ func (r *deserContext) decodeBinary() Item {
 		}
 		return NewBuffer(data)
 	case BooleanT:
-		var b = r.ReadBool()
-		return NewBool(b)
+		var b = r.ReadB()
+		if b > 1 {
+			r.Err = fmt.Errorf("invalid boolean value: %d", b)
+			return nil
+		}
+		return NewBool(b == 1)
 	case IntegerT:
 		data := r.ReadVarBytes(bigint.MaxBytesLen)
 		num := bigint.FromBytes(data)

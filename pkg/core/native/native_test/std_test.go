@@ -156,3 +156,14 @@ func TestStd_JSONSerialize_NonByteStringKey_Compat(t *testing.T) {
 		})
 	}
 }
+
+func TestStd_Deserialize_InvalidBoolean_Compat(t *testing.T) {
+	bc, acc := chain.NewSingle(t)
+	e := neotest.NewExecutor(t, bc, acc, acc)
+	std := e.CommitteeInvoker(nativehashes.StdLib)
+
+	std.Invoke(t, false, "deserialize", []byte{byte(stackitem.BooleanT), 0})
+	std.Invoke(t, true, "deserialize", []byte{byte(stackitem.BooleanT), 1})
+	std.InvokeFail(t, "invalid boolean value: 2", "deserialize", []byte{byte(stackitem.BooleanT), 2})
+	std.InvokeFail(t, "invalid boolean value: 255", "deserialize", []byte{byte(stackitem.BooleanT), 0xff})
+}
