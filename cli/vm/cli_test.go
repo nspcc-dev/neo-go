@@ -800,6 +800,29 @@ func TestRunWithDifferentArguments(t *testing.T) {
 	})
 }
 
+func TestRunMethodAfterHalt(t *testing.T) {
+	src := `package kek
+	func GetOne() int {
+		return 1
+	}`
+	filename := prepareLoadgoSrc(t, t.TempDir(), src)
+
+	e := newTestVMCLI(t)
+	e.runProg(t,
+		"loadgo "+filename,
+		"run getOne",
+		"run getOne",
+		"loadgo "+filename,
+		"run getOne",
+	)
+
+	e.checkNextLine(t, "READY: loaded \\d* instructions")
+	e.checkStack(t, 1)
+	e.checkError(t, errors.New("VM is not ready: no program loaded"))
+	e.checkNextLine(t, "READY: loaded \\d* instructions")
+	e.checkStack(t, 1)
+}
+
 func TestPrintOps(t *testing.T) {
 	w := io.NewBufBinWriter()
 	emit.String(w.BinWriter, "log")
