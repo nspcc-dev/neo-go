@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/nspcc-dev/neo-go/pkg/core/state"
+	"github.com/nspcc-dev/neo-go/pkg/core/storage/dboper"
 	"github.com/nspcc-dev/neo-go/pkg/core/transaction"
 	"github.com/nspcc-dev/neo-go/pkg/smartcontract/trigger"
 	"github.com/nspcc-dev/neo-go/pkg/util"
@@ -63,10 +64,14 @@ func TestInvoke_UnmarshalJSON(t *testing.T) {
 	require.Equal(t, "9debb930138344b0fe6cb05c1a4b153be29a0773", result.Diagnostics.Invocations[0].Current.StringLE())
 	require.Equal(t, "ef4073a0f2b305a38ec4050e4d3d28bc40ea63f5", result.Diagnostics.Invocations[0].Calls[0].Current.StringLE())
 
-	response = `{"diagnostics":{"storagechanges":[],"invokedcontracts":[{"hash":"0x9debb930138344b0fe6cb05c1a4b153be29a0773"}]}}`
+	response = `{"diagnostics":{"storagechanges":[{"state":"Added","key":"AQI=","value":"Aw=="},{"state":"Deleted","key":"BA=="}],"invokedcontracts":[{"hash":"0x9debb930138344b0fe6cb05c1a4b153be29a0773"}]}}`
 	err = json.Unmarshal([]byte(response), &result)
 	require.NoError(t, err)
 	require.Len(t, result.Diagnostics.Invocations, 1)
+	require.Equal(t, []dboper.Operation{
+		{State: "Added", Key: []byte{1, 2}, Value: []byte{3}},
+		{State: "Deleted", Key: []byte{4}},
+	}, result.Diagnostics.Changes)
 
 	response = `{"diagnostics":{"storagechanges":[],"invokedcontracts":[]}}`
 	err = json.Unmarshal([]byte(response), &result)
