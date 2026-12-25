@@ -1,12 +1,14 @@
 package bqueue
 
 import (
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/nspcc-dev/neo-go/internal/fakechain"
 	"github.com/nspcc-dev/neo-go/pkg/core/block"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.uber.org/zap/zaptest"
 )
 
@@ -82,11 +84,48 @@ func TestBlockQueue(t *testing.T) {
 	assert.Equal(t, 0, bq.length())
 }
 
+func TestQueueDiscardLength(t *testing.T) {
+	var (
+		length  atomic.Int64
+		chain   = blockingQueueAdapter{fakechainBlockQueueAdapter{fakechain.NewFakeChain()}, make(chan struct{})}
+		bq      = New(chain, zaptest.NewLogger(t), nil, 0, func(l int) { length.Store(int64(l)) }, NonBlocking)
+		stopped = make(chan struct{})
+	)
+	for _, i := range []uint32{1, 3} {
+		require.NoError(t, bq.Put(&block.Block{Header: block.Header{Index: i}}))
+	}
+	require.Equal(t, int64(2), length.Load())
+
+	go func() {
+		bq.Run()
+		close(stopped)
+	}()
+	chain.ch <- struct{}{} // AddItem is in progress.
+	bq.Discard()
+	require.Zero(t, length.Load())
+	chain.ch <- struct{}{} // Let AddItem finish.
+	<-stopped
+	require.Zero(t, length.Load())
+	require.Zero(t, bq.length())
+}
+
 // length wraps len access for tests to make them thread-safe.
 func (bq *Queue[Q]) length() int {
 	bq.queueLock.Lock()
 	defer bq.queueLock.Unlock()
 	return bq.len
+}
+
+// blockingQueueAdapter reads from ch at the start and at the end of AddItem.
+type blockingQueueAdapter struct {
+	fakechainBlockQueueAdapter
+	ch chan struct{}
+}
+
+func (c blockingQueueAdapter) AddItem(b *block.Block) error {
+	<-c.ch
+	defer func() { <-c.ch }()
+	return c.fakechainBlockQueueAdapter.AddItem(b)
 }
 
 type fakechainBlockQueueAdapter struct {
