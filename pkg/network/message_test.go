@@ -61,14 +61,18 @@ func TestEncodeDecodeVersion(t *testing.T) {
 	require.NotEqual(t, len(expected.compressedPayload), len(uncompressed))
 
 	// ... only if compression is not prohibited.
-	expected.Flags ^= Compressed // reset compression state
-	compressedBytes, err := testserdes.Encode(expected)
+	compressedBytes, err := expected.BytesCompressed(true)
 	require.NoError(t, err)
-	expected.Flags = 0 // reset compression state
+	require.True(t, expected.Flags&Compressed != 0)
+	require.NoError(t, testserdes.Decode(compressedBytes, &Message{}))
 	buf := io.NewBufBinWriter()
 	require.NoError(t, expected.EncodeCompressed(buf.BinWriter, false))
 	require.True(t, expected.Flags&Compressed == 0)
-	require.NotEqual(t, compressedBytes, buf.Bytes())
+	uncompressedBytes := buf.Bytes()
+	require.NotEqual(t, compressedBytes, uncompressedBytes)
+	decoded := &Message{}
+	require.NoError(t, testserdes.Decode(uncompressedBytes, decoded))
+	require.True(t, decoded.Flags&Compressed == 0)
 
 	// large UserAgent is not allowed
 	expected.Payload.(*payload.Version).UserAgent = append(largeArray, 1)
