@@ -140,7 +140,9 @@ func newOracle() *Oracle {
 	o.AddMethod(md, desc)
 
 	desc = NewDescriptor("verify", smartcontract.BoolType)
-	md = NewMethodAndPrice(o.verify, (1<<15)*vm.OpcodePriceMultiplier, callflag.NoneFlag)
+	md = NewMethodAndPrice(o.verify, (1<<15)*vm.OpcodePriceMultiplier, callflag.NoneFlag, config.HFDefault, config.HFIara)
+	o.AddMethod(md, desc)
+	md = NewMethodAndPrice(o.verify, vm.OpcodePriceMultiplier, callflag.NoneFlag, config.HFIara)
 	o.AddMethod(md, desc)
 
 	eDesc := NewEventDescriptor("OracleRequest", manifest.NewParameter("Id", smartcontract.IntegerType),
