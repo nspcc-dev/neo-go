@@ -19,6 +19,7 @@ import (
 	"github.com/nspcc-dev/neo-go/pkg/config/netmode"
 	"github.com/nspcc-dev/neo-go/pkg/core"
 	"github.com/nspcc-dev/neo-go/pkg/core/native"
+	"github.com/nspcc-dev/neo-go/pkg/core/native/nativehashes"
 	"github.com/nspcc-dev/neo-go/pkg/core/native/nativenames"
 	"github.com/nspcc-dev/neo-go/pkg/core/native/noderoles"
 	"github.com/nspcc-dev/neo-go/pkg/core/state"
@@ -129,6 +130,61 @@ func TestCreateResponseTx(t *testing.T) {
 	assert.Equal(t, 166, tx.Size())
 	assert.Equal(t, int64(2198650), tx.NetworkFee)
 	assert.Equal(t, int64(97801350), tx.SystemFee)
+}
+
+func TestCreateResponseTxAttributeFee(t *testing.T) {
+	bc, validator, committee := chain.NewMulti(t)
+	e := neotest.NewExecutor(t, bc, validator, committee)
+	managementInvoker := e.ValidatorInvoker(e.NativeHash(t, nativenames.Management))
+
+	cs := contracts.GetOracleContractState(t, pathToInternalContracts, validator.ScriptHash(), 0)
+	rawManifest, err := json.Marshal(cs.Manifest)
+	require.NoError(t, err)
+	rawNef, err := cs.NEF.Bytes()
+	require.NoError(t, err)
+	deployTx := managementInvoker.PrepareInvoke(t, "deploy", rawNef, rawManifest)
+	e.AddNewBlock(t, deployTx)
+	e.CheckHalt(t, deployTx.Hash())
+	cInvoker := e.ValidatorInvoker(cs.Hash)
+
+	acc, orc, _, _ := getTestOracle(t, bc, "./testdata/oracle1.json", "one")
+	req := &state.OracleRequest{
+		OriginalTxID:     util.Uint256{},
+		GasForResponse:   100000000,
+		URL:              "https://127.0.0.1/test",
+		Filter:           new(string),
+		CallbackContract: util.Uint160{},
+		CallbackMethod:   "callback",
+		UserData:         []byte{},
+	}
+	newResp := func() *transaction.OracleResponse {
+		return &transaction.OracleResponse{
+			ID:     1,
+			Code:   transaction.Success,
+			Result: []byte{0},
+		}
+	}
+	cInvoker.Invoke(t, stackitem.Null{}, "requestURL", req.URL, *req.Filter, req.CallbackMethod, req.UserData, int64(req.GasForResponse))
+	bc.SetOracle(orc)
+	orc.UpdateOracleNodes(keys.PublicKeys{acc.PublicKey()})
+
+	// Response tx without any OracleResponse attribute fee configured.
+	baseTx, err := orc.CreateResponseTx(int64(req.GasForResponse), 1, newResp())
+	require.NoError(t, err)
+
+	// Configure non-zero OracleResponse attribute fee via Policy.
+	const attrFee = int64(5_000_000)
+	e.CommitteeInvoker(nativehashes.PolicyContract).Invoke(t, nil, "setAttributeFee",
+		int64(transaction.OracleResponseT), attrFee)
+
+	tx, err := orc.CreateResponseTx(int64(req.GasForResponse), 1, newResp())
+	require.NoError(t, err)
+
+	// The attribute fee must be covered by NetworkFee and deducted from SystemFee.
+	require.Equal(t, baseTx.NetworkFee+attrFee, tx.NetworkFee)
+	require.Equal(t, baseTx.SystemFee-attrFee, tx.SystemFee)
+	// This is the requirement enforced by Blockchain.verifyAndPoolTx.
+	require.GreaterOrEqual(t, tx.NetworkFee, int64(tx.Size())*bc.FeePerByte()+bc.CalculateAttributesFee(tx))
 }
 
 func TestOracle_InvalidWallet(t *testing.T) {
