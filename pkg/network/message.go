@@ -231,8 +231,10 @@ func (m *Message) BytesCompressed(allowCompression bool) ([]byte, error) {
 // tryCompressPayload sets the message's compressed payload to a serialized
 // payload and compresses it in case its size exceeds CompressionMinSize.
 func (m *Message) tryCompressPayload(enableCompression bool) error {
-	m.Flags &^= Compressed
 	if m.Payload == nil {
+		return nil
+	}
+	if enableCompression && m.Flags&Compressed != 0 && m.compressedPayload != nil {
 		return nil
 	}
 	buf := io.NewBufBinWriter()
@@ -241,6 +243,7 @@ func (m *Message) tryCompressPayload(enableCompression bool) error {
 		return buf.Err
 	}
 	compressedPayload := buf.Bytes()
+	m.Flags &^= Compressed
 	if enableCompression {
 		switch m.Payload.(type) {
 		case *payload.Headers, *payload.MerkleBlock, payload.NullPayload,
