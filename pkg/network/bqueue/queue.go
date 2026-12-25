@@ -127,15 +127,17 @@ func (bq *Queue[Q]) Run() {
 				bq.relayF(b)
 			}
 			bq.queueLock.Lock()
-			bq.len--
-			l := bq.len
-			if bq.queue[pos] == b {
-				bq.queue[pos] = bq.nilQ
+			// Length is already reset if the queue was discarded during AddItem.
+			if !bq.discarded.Load() {
+				bq.len--
+				if bq.queue[pos] == b {
+					bq.queue[pos] = bq.nilQ
+				}
+				if bq.lenUpdateF != nil {
+					bq.lenUpdateF(bq.len)
+				}
 			}
 			bq.queueLock.Unlock()
-			if bq.lenUpdateF != nil {
-				bq.lenUpdateF(l)
-			}
 		}
 	}
 }
@@ -213,6 +215,9 @@ func (bq *Queue[Q]) Discard() {
 		// another if in Run().
 		clear(bq.queue)
 		bq.len = 0
+		if bq.lenUpdateF != nil {
+			bq.lenUpdateF(0)
+		}
 		bq.queueLock.Unlock()
 	}
 }
