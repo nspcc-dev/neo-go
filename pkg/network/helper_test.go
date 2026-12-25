@@ -116,7 +116,10 @@ func (p *localPeer) Disconnect(err error) {
 		p.droppedWith.Store(err)
 	}
 	fmt.Println("peer dropped:", err)
-	p.server.unregister <- peerDrop{p, err}
+	select {
+	case p.server.unregister <- peerDrop{p, err}:
+	case <-p.server.quit:
+	}
 }
 
 func (p *localPeer) BroadcastPacket(_ context.Context, m []byte) error {

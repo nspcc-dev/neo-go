@@ -160,7 +160,12 @@ func (p *TCPPeer) writeMsg(msg *Message) error {
 func (p *TCPPeer) handleConn() {
 	var err error
 
-	p.server.register <- p
+	select {
+	case p.server.register <- p:
+	case <-p.server.quit:
+		p.conn.Close()
+		return
+	}
 
 	go p.handleQueues()
 	go p.handleIncoming()
@@ -297,7 +302,11 @@ drainloop:
 func (p *TCPPeer) StartProtocol() {
 	var err error
 
-	p.server.handshake <- p
+	select {
+	case p.server.handshake <- p:
+	case <-p.server.quit:
+		return
+	}
 
 	err = p.server.requestBlocksOrHeaders(p)
 	if err != nil {
@@ -485,7 +494,10 @@ func (p *TCPPeer) Disconnect(err error) {
 	p.finale.Do(func() {
 		close(p.done)
 		p.conn.Close()
-		p.server.unregister <- peerDrop{p, err}
+		select {
+		case p.server.unregister <- peerDrop{p, err}:
+		case <-p.server.quit:
+		}
 	})
 }
 

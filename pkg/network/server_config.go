@@ -32,6 +32,12 @@ type (
 		// Addresses stores the list of bind addresses for the node.
 		Addresses []config.AnnounceableAddress
 
+		// Mux is an optional set of listeners shared with other Servers. If
+		// it's set, Addresses are ignored and Mux ones are used instead. Net
+		// must be unique among all the Servers using the same Mux. Mux is not
+		// closed by the Server.
+		Mux *Mux
+
 		// The network mode the server will operate on.
 		// ModePrivNet docker private network.
 		// ModeTestNet Neo test network.
