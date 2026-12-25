@@ -60,12 +60,11 @@ func TestEncodeDecodeVersion(t *testing.T) {
 	require.True(t, expected.Flags&Compressed != 0)
 	require.NotEqual(t, len(expected.compressedPayload), len(uncompressed))
 
-	// ... only if compression is not prohibited. Encoding the same message
-	// without compression right after a compressed encoding must clear the
-	// Compressed flag instead of keeping it on the uncompressed payload.
+	// ... only if compression is not prohibited.
 	compressedBytes, err := expected.BytesCompressed(true)
 	require.NoError(t, err)
 	require.True(t, expected.Flags&Compressed != 0)
+	require.NoError(t, testserdes.Decode(compressedBytes, &Message{}))
 	buf := io.NewBufBinWriter()
 	require.NoError(t, expected.EncodeCompressed(buf.BinWriter, false))
 	require.True(t, expected.Flags&Compressed == 0)
