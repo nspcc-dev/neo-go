@@ -250,6 +250,18 @@ func TestEmptyDeserialization(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestDeserializeBoolean(t *testing.T) {
+	for _, b := range []byte{0, 1} {
+		actual, err := Deserialize([]byte{byte(BooleanT), b})
+		require.NoError(t, err)
+		require.Equal(t, NewBool(b == 1), actual)
+	}
+	for b := 2; b <= 255; b++ {
+		_, err := Deserialize([]byte{byte(BooleanT), byte(b)})
+		require.Error(t, err, "byte %d", b)
+	}
+}
+
 func TestMapDeserializationError(t *testing.T) {
 	m := NewMap()
 	m.Add(Make(1), Make(1))
