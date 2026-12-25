@@ -216,17 +216,6 @@ func TestAddGas(t *testing.T) {
 		require.NoError(t, v.AddPicoGas(5*ExecFeeFactorMultiplier))
 		require.NoError(t, v.AddPicoGas(5*ExecFeeFactorMultiplier))
 		require.ErrorIs(t, v.AddPicoGas(1), ErrGASLimitExceeded)
-
-		// Ignore whitelisting.
-		v.gasConsumed = uint256.NewInt(0)
-		v.LoadScript([]byte{byte(opcode.RET)})
-		v.Context().sc.whitelisted = true
-		require.NoError(t, v.AddPicoGas(10*ExecFeeFactorMultiplier))
-		require.Equal(t, int64(0), v.GasConsumed())
-		require.NoError(t, v.AddPicoGas(10*ExecFeeFactorMultiplier, true))
-		require.Equal(t, int64(10), v.GasConsumed())
-		require.NoError(t, v.AddPicoGas(1))
-		require.ErrorIs(t, v.AddPicoGas(1, true), ErrGASLimitExceeded)
 	})
 }
 
@@ -247,8 +236,8 @@ func TestGasConsumed(t *testing.T) {
 	t.Run("femtoGAS overflow falls back to gasLimit in Datoshi", func(t *testing.T) {
 		v := newTestVM()
 		v.SetGasLimit(10)
-		require.NoError(t, v.addFemtoGas(1, false))
-		require.ErrorIs(t, v.addFemtoGas(math.MaxInt64, false), ErrGASLimitExceeded)
+		require.NoError(t, v.AddFemtoGas(1))
+		require.ErrorIs(t, v.AddFemtoGas(math.MaxInt64), ErrGASLimitExceeded)
 		require.Equal(t, int64(((uint64(math.MaxInt64)+1)/FemtoGasPerDatoshi) /*not divisible by product, hence +1*/ +1), v.GasConsumed())
 	})
 }

@@ -342,44 +342,22 @@ func FemtoGasToDatoshiInt64(x int64) int64 {
 	return (x + FemtoGasPerDatoshi - 1) / FemtoGasPerDatoshi
 }
 
-// AddPicoGas consumes the specified amount of gas in picoGAS units if the
-// executing method is not whitelisted. If ignoreWhitelisted is specified, the
-// GAS will be added irrespectively of context's whitelist marker. It returns
+// AddPicoGas consumes the specified amount of gas in picoGAS units. It returns
 // [ErrGASLimitExceeded] if the gas limit was exceeded.
-func (v *VM) AddPicoGas(gas int64, ignoreWhitelisted ...bool) error {
+func (v *VM) AddPicoGas(gas int64) error {
 	femtoGas := new(uint256.Int).Mul(uint256.NewInt(uint64(gas)), uint256.NewInt(OpcodePriceMultiplier))
-	whitelisted := v.isWhitelisted()
-	if len(ignoreWhitelisted) > 0 && ignoreWhitelisted[0] {
-		whitelisted = false
-	}
-	return v.addFemtoGasInternal(femtoGas, whitelisted)
+	return v.addFemtoGasInternal(femtoGas)
 }
 
-// AddFemtoGas consumes the specified amount of gas in femtoGAS units if the
-// executing method is not whitelisted. It returns [ErrGASLimitExceeded] if the
-// gas limit was exceeded.
+// AddFemtoGas consumes the specified amount of gas in femtoGAS units. It returns
+// [ErrGASLimitExceeded] if the gas limit was exceeded.
 func (v *VM) AddFemtoGas(gas int64) error {
-	return v.addFemtoGas(gas, v.isWhitelisted())
+	return v.addFemtoGasInternal(uint256.NewInt(uint64(gas)))
 }
 
-// addFemtoGas consumes the specified amount of gas in femtoGAS units unless
-// whitelisted is set. It returns [ErrGASLimitExceeded] if the gas limit was
-// exceeded.
-func (v *VM) addFemtoGas(gas int64, whitelisted bool) error {
-	return v.addFemtoGasInternal(uint256.NewInt(uint64(gas)), whitelisted)
-}
-
-// isWhitelisted returns whether the currently executing context is whitelisted.
-func (v *VM) isWhitelisted() bool {
-	ctx := v.Context()
-	return ctx != nil && ctx.sc.whitelisted
-}
-
-// addFemtoGasInternal is an internal addFemtoGas representation accepting uint256.Int.
-func (v *VM) addFemtoGasInternal(gas *uint256.Int, whitelisted bool) error {
-	if !whitelisted {
-		v.gasConsumed.Add(v.gasConsumed, gas)
-	}
+// addFemtoGasInternal is an internal AddFemtoGas representation accepting uint256.Int.
+func (v *VM) addFemtoGasInternal(gas *uint256.Int) error {
+	v.gasConsumed.Add(v.gasConsumed, gas)
 	if v.gasLimit < 0 || !v.gasConsumed.GtUint64(uint64(v.gasLimit)) {
 		return nil
 	}
@@ -390,7 +368,7 @@ func (v *VM) addFemtoGasInternal(gas *uint256.Int, whitelisted bool) error {
 // [ErrGASLimitExceeded] if the gas limit was exceeded.
 func (v *VM) AddDatoshi(gas int64) error {
 	femtoGas := new(uint256.Int).Mul(uint256.NewInt(uint64(gas)), uint256FemtoGasPerDatoshi)
-	return v.addFemtoGasInternal(femtoGas, v.isWhitelisted())
+	return v.addFemtoGasInternal(femtoGas)
 }
 
 // Estack returns the evaluation stack, so interop hooks can utilize this.
@@ -558,14 +536,14 @@ func (v *VM) LoadScript(b []byte) {
 
 // LoadScriptWithFlags loads script and sets call flag to f.
 func (v *VM) LoadScriptWithFlags(b []byte, f callflag.CallFlag) {
-	v.loadScriptWithCallingHash(b, nil, nil, v.GetCurrentScriptHash(), util.Uint160{}, f, -1, 0, nil, nil, false)
+	v.loadScriptWithCallingHash(b, nil, nil, v.GetCurrentScriptHash(), util.Uint160{}, f, -1, 0, nil, nil)
 }
 
 // LoadDynamicScript loads the given script with the given flags. This script is
 // considered to be dynamic, it can either return no value at all or return
 // exactly one value.
 func (v *VM) LoadDynamicScript(b []byte, f callflag.CallFlag) {
-	v.loadScriptWithCallingHash(b, nil, nil, v.GetCurrentScriptHash(), util.Uint160{}, f, -1, 0, DynamicOnUnload, nil, false)
+	v.loadScriptWithCallingHash(b, nil, nil, v.GetCurrentScriptHash(), util.Uint160{}, f, -1, 0, DynamicOnUnload, nil)
 }
 
 // LoadScriptWithHash is similar to the LoadScriptWithFlags method, but it also loads
@@ -575,19 +553,19 @@ func (v *VM) LoadDynamicScript(b []byte, f callflag.CallFlag) {
 // accordingly). It's up to the user of this function to make sure the script and hash match
 // each other.
 func (v *VM) LoadScriptWithHash(b []byte, hash util.Uint160, f callflag.CallFlag) {
-	v.loadScriptWithCallingHash(b, nil, nil, v.GetCurrentScriptHash(), hash, f, 1, 0, nil, nil, false)
+	v.loadScriptWithCallingHash(b, nil, nil, v.GetCurrentScriptHash(), hash, f, 1, 0, nil, nil)
 }
 
 // LoadNEFMethod allows to create a context to execute a method from the NEF
 // file with the specified caller and executing hash, call flags, return value,
 // method and _initialize offsets.
 func (v *VM) LoadNEFMethod(exe *nef.File, manifest *manifest.Manifest, caller util.Uint160, hash util.Uint160, f callflag.CallFlag,
-	hasReturn bool, methodOff int, initOff int, onContextUnload ContextUnloadCallback, onContextUnloaded ContextUnloadedCallback, whitelisted bool) {
+	hasReturn bool, methodOff int, initOff int, onContextUnload ContextUnloadCallback, onContextUnloaded ContextUnloadedCallback) {
 	var rvcount int
 	if hasReturn {
 		rvcount = 1
 	}
-	v.loadScriptWithCallingHash(exe.Script, exe, manifest, caller, hash, f, rvcount, methodOff, onContextUnload, onContextUnloaded, whitelisted)
+	v.loadScriptWithCallingHash(exe.Script, exe, manifest, caller, hash, f, rvcount, methodOff, onContextUnload, onContextUnloaded)
 	if initOff >= 0 {
 		v.Call(initOff)
 	}
@@ -596,7 +574,7 @@ func (v *VM) LoadNEFMethod(exe *nef.File, manifest *manifest.Manifest, caller ut
 // loadScriptWithCallingHash is similar to LoadScriptWithHash but sets calling hash explicitly.
 // It should be used for calling from native contracts.
 func (v *VM) loadScriptWithCallingHash(b []byte, exe *nef.File, manifest *manifest.Manifest, caller util.Uint160,
-	hash util.Uint160, f callflag.CallFlag, rvcount int, offset int, onContextUnload ContextUnloadCallback, onContextUnloaded ContextUnloadedCallback, whitelisted bool) {
+	hash util.Uint160, f callflag.CallFlag, rvcount int, offset int, onContextUnload ContextUnloadCallback, onContextUnloaded ContextUnloadedCallback) {
 	v.checkInvocationStackSize()
 	ctx := NewContextWithParams(b, rvcount, offset)
 	parent := v.Context()
@@ -614,7 +592,6 @@ func (v *VM) loadScriptWithCallingHash(b []byte, exe *nef.File, manifest *manife
 	ctx.sc.callingScriptHash = caller
 	ctx.sc.NEF = exe
 	ctx.sc.Manifest = manifest
-	ctx.sc.whitelisted = whitelisted
 	if v.invTree != nil {
 		curTree := v.invTree
 		if parent != nil {
@@ -854,9 +831,9 @@ func (v *VM) OpcodeExecutorV0(ctx *Context, op opcode.Opcode, parameter []byte) 
 		}
 	}()
 
-	if v.getPrice != nil && ctx.IP() < len(ctx.sc.prog) && !ctx.sc.whitelisted {
+	if v.getPrice != nil && ctx.IP() < len(ctx.sc.prog) {
 		p := v.getPrice(op, nil)
-		if err := v.addFemtoGas(p, ctx.sc.whitelisted); err != nil {
+		if err := v.AddFemtoGas(p); err != nil {
 			panic(err)
 		}
 	}
@@ -869,14 +846,14 @@ func (v *VM) OpcodeExecutorV1(ctx *Context, op opcode.Opcode, parameter []byte) 
 	// Instead of polluting the whole VM logic with error handling, we will recover
 	// each panic at a central point, putting the VM in a fault state and setting error.
 	var priceParams *OpcodePriceParams
-	defer func(inProgram, whitelisted bool) {
+	defer func(inProgram bool) {
 		errRecover := recover()
-		if v.getPrice != nil && inProgram && !whitelisted {
+		if v.getPrice != nil && inProgram {
 			if priceParams == nil {
 				priceParams = new(OpcodePriceParams)
 			}
 			p := v.getPrice(op, priceParams)
-			if addErr := v.addFemtoGas(p, whitelisted); addErr != nil {
+			if addErr := v.AddFemtoGas(p); addErr != nil {
 				v.state = vmstate.Fault
 				var resErr = addErr
 				if errRecover != nil {
@@ -893,7 +870,7 @@ func (v *VM) OpcodeExecutorV1(ctx *Context, op opcode.Opcode, parameter []byte) 
 			v.state = vmstate.Fault
 			err = newError(ctx.IP(), op, fmt.Sprintf("stack is too big: %d vs %d", int(v.refs), MaxStackSize))
 		}
-	}(ctx.IP() < len(ctx.sc.prog), v.isWhitelisted())
+	}(ctx.IP() < len(ctx.sc.prog))
 	priceParams, err = v.execute(ctx, op, parameter)
 	return
 }

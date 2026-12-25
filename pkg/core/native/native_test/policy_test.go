@@ -619,79 +619,42 @@ func TestPolicy_GetBlockedAccounts(t *testing.T) {
 }
 
 func TestPolicy_IteratorValue_GasConsumed(t *testing.T) {
-	check := func(t *testing.T, hf config.Hardfork, method string, expected int64) {
-		t.Run(method, func(t *testing.T) {
-			bc, acc := chain.NewSingleWithCustomConfig(t, func(c *config.Blockchain) {
-				c.Hardforks = map[string]uint32{hf.String(): 0}
-			})
-			e := neotest.NewExecutor(t, bc, acc, acc)
-			p := e.CommitteeInvoker(nativehashes.PolicyContract)
-			p.Invoke(t, true, "blockAccount", util.Uint160{1})
-			contract := neotest.CompileSource(t, e.Validator.ScriptHash(), strings.NewReader("package test\nfunc X() int { return 1 }"), &compiler.Options{Name: "test"})
-			e.DeployContract(t, contract, nil)
-			p.Invoke(t, stackitem.Null{}, "setWhitelistFeeContract", contract.Hash, "x", 0, 0)
-
-			ic, err := bc.GetTestVM(trigger.Application, nil, nil)
-			require.NoError(t, err)
-			w := io.NewBufBinWriter()
-			emit.AppCall(w.BinWriter, p.Hash, method, callflag.All)
-			emit.Opcodes(w.BinWriter, opcode.DUP)
-			emit.Syscall(w.BinWriter, interopnames.SystemIteratorNext)
-			emit.Opcodes(w.BinWriter, opcode.ASSERT)
-			require.NoError(t, w.Err)
-			ic.VM.LoadScriptWithFlags(w.Bytes(), callflag.All)
-			require.NoError(t, ic.VM.Run())
-			iterator := ic.VM.Estack().Pop().Item()
-
-			w.Reset()
-			emit.Syscall(w.BinWriter, interopnames.SystemIteratorValue)
-			require.NoError(t, w.Err)
-			v := ic.SpawnVM()
-			v.Load(w.Bytes())
-			v.Estack().PushItem(iterator)
-			require.NoError(t, v.Run())
-			require.True(t, v.HasHalted())
-			require.Equal(t, expected, v.GasConsumed())
+	check := func(t *testing.T, hf config.Hardfork, expected int64) {
+		bc, acc := chain.NewSingleWithCustomConfig(t, func(c *config.Blockchain) {
+			c.Hardforks = map[string]uint32{hf.String(): 0}
 		})
+		e := neotest.NewExecutor(t, bc, acc, acc)
+		p := e.CommitteeInvoker(nativehashes.PolicyContract)
+		p.Invoke(t, true, "blockAccount", util.Uint160{1})
+
+		ic, err := bc.GetTestVM(trigger.Application, nil, nil)
+		require.NoError(t, err)
+		w := io.NewBufBinWriter()
+		emit.AppCall(w.BinWriter, p.Hash, "getBlockedAccounts", callflag.All)
+		emit.Opcodes(w.BinWriter, opcode.DUP)
+		emit.Syscall(w.BinWriter, interopnames.SystemIteratorNext)
+		emit.Opcodes(w.BinWriter, opcode.ASSERT)
+		require.NoError(t, w.Err)
+		ic.VM.LoadScriptWithFlags(w.Bytes(), callflag.All)
+		require.NoError(t, ic.VM.Run())
+		iterator := ic.VM.Estack().Pop().Item()
+
+		w.Reset()
+		emit.Syscall(w.BinWriter, interopnames.SystemIteratorValue)
+		require.NoError(t, w.Err)
+		v := ic.SpawnVM()
+		v.Load(w.Bytes())
+		v.Estack().PushItem(iterator)
+		require.NoError(t, v.Run())
+		require.True(t, v.HasHalted())
+		require.Equal(t, expected, v.GasConsumed())
 	}
 	t.Run("Gorgon", func(t *testing.T) {
-		check(t, config.HFGorgon, "getBlockedAccounts", 480)
-		check(t, config.HFGorgon, "getWhitelistFeeContracts", 480)
+		check(t, config.HFGorgon, 480)
 	})
 	t.Run("Huyao", func(t *testing.T) {
-		check(t, config.HFHuyao, "getBlockedAccounts", 597)
-		check(t, config.HFHuyao, "getWhitelistFeeContracts", 690)
+		check(t, config.HFHuyao, 597)
 	})
-}
-
-func TestPolicy_GetWhitelistFeeContracts_GasConsumed(t *testing.T) {
-	bc, acc := chain.NewSingleWithCustomConfig(t, func(c *config.Blockchain) {
-		c.Hardforks = map[string]uint32{
-			config.HFHuyao.String(): 0,
-		}
-	})
-	e := neotest.NewExecutor(t, bc, acc, acc)
-	p := e.CommitteeInvoker(nativehashes.PolicyContract)
-	p.Invoke(t, stackitem.Null{}, "setWhitelistFeeContract", nativehashes.StdLib, "hexEncode", 1, 123)
-
-	w := io.NewBufBinWriter()
-	emit.AppCall(w.BinWriter, p.Hash, "getWhitelistFeeContracts", callflag.All)
-	emit.Opcodes(w.BinWriter, opcode.DUP)
-	emit.Syscall(w.BinWriter, interopnames.SystemIteratorNext)
-	emit.Opcodes(w.BinWriter, opcode.ASSERT, opcode.DUP)
-	emit.Syscall(w.BinWriter, interopnames.SystemIteratorValue)
-	emit.Opcodes(w.BinWriter, opcode.SWAP)
-	emit.Syscall(w.BinWriter, interopnames.SystemIteratorNext)
-	emit.Opcodes(w.BinWriter, opcode.NOT, opcode.ASSERT, opcode.RET)
-	require.NoError(t, w.Err)
-
-	h := p.InvokeScriptCheckHALT(t, w.Bytes(), p.Signers, stackitem.NewStruct([]stackitem.Item{
-		stackitem.Make(nativehashes.StdLib),
-		stackitem.Make("hexEncode"),
-		stackitem.Make(1),
-		stackitem.Make(123),
-	}))
-	require.Equal(t, int64(1_084_590), e.GetTxExecResult(t, h).GasConsumed)
 }
 
 func TestPolicy_GetBlockedAccountsInteropAPI(t *testing.T) {
@@ -797,212 +760,54 @@ func TestPolicy_ExecPicoFeeFactor_InteropAPI(t *testing.T) {
 }
 
 func TestPolicy_WhitelistContracts(t *testing.T) {
-	const faunHeight = 4
-	bc, acc := chain.NewSingleWithCustomConfig(t, func(c *config.Blockchain) {
-		c.Hardforks = map[string]uint32{
-			config.HFFaun.String(): faunHeight,
+	c := newCustomNativeClient(t, nativenames.Policy, func(cfg *config.Blockchain) {
+		cfg.Hardforks = map[string]uint32{
+			config.HFHuyao.String(): 0,
 		}
 	})
-	e := neotest.NewExecutor(t, bc, acc, acc)
-	p := e.CommitteeInvoker(nativehashes.PolicyContract)
+	p := c.WithSigners(c.Committee)
+	pNonCommittee := c.NewInvoker(nativehashes.PolicyContract, c.NewAccount(t))
 
-	// Invoke before Faun should fail.
-	p.InvokeFail(t, "System.Contract.Call failed: method not found: getWhitelistFeeContracts/1", "getWhitelistFeeContracts", nativehashes.StdLib)
-	p.InvokeFail(t, "System.Contract.Call failed: method not found: setWhitelistFeeContract/4", "setWhitelistFeeContract", nativehashes.StdLib, "hexEncode", 1, 0)
-	p.InvokeFail(t, "System.Contract.Call failed: method not found: removeWhitelistFeeContract/1", "removeWhitelistFeeContract", nativehashes.StdLib)
+	// Pre-Iara: methods remain in ABI, setters/removers require committee and fault,
+	// getter returns an empty iterator.
+	cs := c.Chain.GetContractState(nativehashes.PolicyContract)
+	require.NotNil(t, cs)
+	initialUpdateCounter := cs.UpdateCounter
+	require.NotNil(t, cs.Manifest.ABI.GetMethod("setWhitelistFeeContract", 4))
+	require.NotNil(t, cs.Manifest.ABI.GetMethod("removeWhitelistFeeContract", 3))
+	require.NotNil(t, cs.Manifest.ABI.GetMethod("getWhitelistFeeContracts", 0))
+	require.NotNil(t, cs.Manifest.ABI.GetEvent("WhitelistFeeChanged"))
 
-	for e.Chain.BlockHeight() < faunHeight {
-		e.AddNewBlock(t)
-	}
+	pNonCommittee.InvokeFail(t, "invalid committee signature", "setWhitelistFeeContract", nativehashes.StdLib, "hexEncode", 1, 0)
+	pNonCommittee.InvokeFail(t, "invalid committee signature", "removeWhitelistFeeContract", nativehashes.StdLib, "hexEncode", 1)
 
-	// Invoke at/after Faun should succeed.
-	h := p.Invoke(t, stackitem.Null{}, "setWhitelistFeeContract", nativehashes.StdLib, "hexEncode", 1, 1)
-	e.CheckTxNotificationEvent(t, h, 0, state.NotificationEvent{
-		ScriptHash: nativehashes.PolicyContract,
-		Name:       "WhitelistFeeChanged",
-		Item: stackitem.NewArray([]stackitem.Item{
-			stackitem.Make(nativehashes.StdLib),
-			stackitem.Make("hexEncode"),
-			stackitem.Make(1),
-			stackitem.Make(1),
-		}),
+	p.InvokeFail(t, "Contract fee whitelist has been removed.", "setWhitelistFeeContract", nativehashes.StdLib, "hexEncode", 1, 0)
+	p.InvokeFail(t, "Contract fee whitelist has been removed.", "removeWhitelistFeeContract", nativehashes.StdLib, "hexEncode", 1)
+
+	w := io.NewBufBinWriter()
+	emit.AppCall(w.BinWriter, p.Hash, "getWhitelistFeeContracts", callflag.All)
+	emit.Syscall(w.BinWriter, interopnames.SystemIteratorNext)
+	require.NoError(t, w.Err)
+	p.InvokeScriptCheckHALT(t, w.Bytes(), p.Signers, stackitem.NewBool(false))
+
+	// Activate Iara: methods are removed from Policy ABI, WhitelistFeeChanged remains.
+	c.ScheduleHardforks(t, map[config.Hardfork]uint32{
+		config.HFIara: c.Chain.BlockHeight() + 2,
 	})
-	p.Invoke(t, stackitem.Null{}, "setWhitelistFeeContract", nativehashes.StdLib, "hexDecode", 1, 1)
+	c.AddNewBlock(t)
+	require.True(t, c.Chain.IsHardforkEnabled(new(config.HFIara), c.Chain.BlockHeight()))
 
-	checkGetWhitelisted := func(t *testing.T, expected []stackitem.Item) {
-		for i := range len(expected) + 1 {
-			w := io.NewBufBinWriter()
-			emit.AppCall(w.BinWriter, p.Hash, "getWhitelistFeeContracts", callflag.All)
-			for range i + 1 {
-				emit.Opcodes(w.BinWriter, opcode.DUP)
-				emit.Syscall(w.BinWriter, interopnames.SystemIteratorNext)
-				emit.Opcodes(w.BinWriter, opcode.DROP) // drop the value returned from Next.
-			}
-			emit.Syscall(w.BinWriter, interopnames.SystemIteratorValue)
-			require.NoError(t, w.Err)
-			h := p.InvokeScript(t, w.Bytes(), p.Signers)
-			if i < len(expected) {
-				e.CheckHalt(t, h, expected[i])
-			} else {
-				e.CheckFault(t, h, "iterator index out of range") // ensure there are no extra elements.
-			}
-			w.Reset()
-		}
-	}
-	checkGetWhitelisted(t, []stackitem.Item{
-		stackitem.NewStruct([]stackitem.Item{
-			stackitem.Make(nativehashes.StdLib),
-			stackitem.Make("hexDecode"),
-			stackitem.Make(1),
-			stackitem.Make(1),
-		}),
-		stackitem.NewStruct([]stackitem.Item{
-			stackitem.Make(nativehashes.StdLib),
-			stackitem.Make("hexEncode"),
-			stackitem.Make(1),
-			stackitem.Make(1),
-		}),
-	})
+	cs = c.Chain.GetContractState(nativehashes.PolicyContract)
+	require.NotNil(t, cs)
+	require.Equal(t, initialUpdateCounter+1, cs.UpdateCounter)
+	require.Nil(t, cs.Manifest.ABI.GetMethod("setWhitelistFeeContract", 4))
+	require.Nil(t, cs.Manifest.ABI.GetMethod("removeWhitelistFeeContract", 3))
+	require.Nil(t, cs.Manifest.ABI.GetMethod("getWhitelistFeeContracts", 0))
+	require.NotNil(t, cs.Manifest.ABI.GetEvent("WhitelistFeeChanged"))
 
-	// Set: update fee of an existing entry.
-	p.Invoke(t, stackitem.Null{}, "setWhitelistFeeContract", nativehashes.StdLib, "hexEncode", 1, 0)
-	checkGetWhitelisted(t, []stackitem.Item{
-		stackitem.NewStruct([]stackitem.Item{
-			stackitem.Make(nativehashes.StdLib),
-			stackitem.Make("hexDecode"),
-			stackitem.Make(1),
-			stackitem.Make(1),
-		}),
-		stackitem.NewStruct([]stackitem.Item{
-			stackitem.Make(nativehashes.StdLib),
-			stackitem.Make("hexEncode"),
-			stackitem.Make(1),
-			stackitem.Make(0),
-		}),
-	})
-
-	// Set: negative fee.
-	p.InvokeFail(t, "fee should be positive", "setWhitelistFeeContract", nativehashes.StdLib, "base64Encode", 1, -1)
-
-	// Set: not signed by committee.
-	p1 := e.NewInvoker(nativehashes.PolicyContract, e.NewAccount(t))
-	p1.InvokeFail(t, "invalid committee signature", "setWhitelistFeeContract", nativehashes.StdLib, "base64Encode", 1, 0)
-	p1.InvokeFail(t, "invalid committee signature", "setWhitelistFeeContract", []byte{1}, "base64Encode", 1, 0)
-	p1.InvokeFail(t, "invalid committee signature", "setWhitelistFeeContract", nativehashes.StdLib, "base64Encode", 1, -1)
-
-	// Set: unknown contract.
-	p.InvokeFail(t, "not found: key not found", "setWhitelistFeeContract", util.Uint160{1, 2, 3}, "base64Encode", 1, 0)
-
-	// Set: unknown method.
-	p.InvokeFail(t, "method not found: base64Encode/8", "setWhitelistFeeContract", nativehashes.StdLib, "base64Encode", 8, 0)
-
-	// Remove: not signed by committee.
-	p1.InvokeFail(t, "invalid committee signature", "removeWhitelistFeeContract", nativehashes.StdLib, "hexEncode", 1)
-
-	// Remove: non-whitelisted.
-	p.InvokeFail(t, fmt.Sprintf("whitelist for %s/49 not found", nativehashes.StdLib.StringLE()), "removeWhitelistFeeContract", nativehashes.StdLib, "base64Encode", 1)
-
-	// Remove: good.
-	h = p.Invoke(t, stackitem.Null{}, "removeWhitelistFeeContract", nativehashes.StdLib, "hexDecode", 1)
-	checkGetWhitelisted(t, []stackitem.Item{
-		stackitem.NewStruct([]stackitem.Item{
-			stackitem.Make(nativehashes.StdLib),
-			stackitem.Make("hexEncode"),
-			stackitem.Make(1),
-			stackitem.Make(0),
-		}),
-	})
-	e.CheckTxNotificationEvent(t, h, 0, state.NotificationEvent{
-		ScriptHash: nativehashes.PolicyContract,
-		Name:       "WhitelistFeeChanged",
-		Item: stackitem.NewArray([]stackitem.Item{
-			stackitem.Make(nativehashes.StdLib),
-			stackitem.Make("hexDecode"),
-			stackitem.Make(1),
-			stackitem.Null{},
-		}),
-	})
-}
-
-func TestPolicy_WhitelistContractsInteropAPI(t *testing.T) {
-	bc, acc := chain.NewSingleWithCustomConfig(t, func(c *config.Blockchain) {
-		c.Hardforks = map[string]uint32{
-			config.HFFaun.String(): 0,
-		}
-	})
-	e := neotest.NewExecutor(t, bc, acc, acc)
-
-	src := `package policywrapper
-		import (
-			"github.com/nspcc-dev/neo-go/pkg/interop"
-			"github.com/nspcc-dev/neo-go/pkg/interop/native/policy"
-			"github.com/nspcc-dev/neo-go/pkg/interop/iterator"
-		)
-		func SetWhitelistFeeContract(contract interop.Hash160, method string, argCnt int, fee int) {
-			policy.SetWhitelistFeeContract(contract, method, argCnt, fee)
-		}
-		func RemoveWhitelistFeeContract(contract interop.Hash160, method string, argCnt int) {
-			policy.RemoveWhitelistFeeContract(contract, method, argCnt)
-		}
-		func GetWhitelistedContracts() []policy.WhitelistFeeContract {
-			i := policy.GetWhitelistFeeContracts()
-			var res []policy.WhitelistFeeContract
-			for iterator.Next(i) {
-				res = append(res, iterator.Value(i).(policy.WhitelistFeeContract))
-			}
-			return res
-		}`
-
-	ctr := neotest.CompileSource(t, e.Validator.ScriptHash(), strings.NewReader(src), &compiler.Options{
-		Name: "whitelisted wrapper",
-		Permissions: []manifest.Permission{
-			{
-				Methods: manifest.WildStrings{
-					Value: []string{"setWhitelistFeeContract", "removeWhitelistFeeContract", "getWhitelistedContracts"},
-				},
-			},
-		},
-	})
-	e.DeployContract(t, ctr, nil)
-
-	var stdM *manifest.Manifest
-	for _, cs := range e.Chain.GetNatives() {
-		if cs.Manifest.Name == nativenames.StdLib {
-			stdM = &cs.Manifest
-			break
-		}
-	}
-	m1 := stdM.ABI.GetMethod("hexDecode", 1)
-	m2 := stdM.ABI.GetMethod("hexEncode", 1)
-	require.NotNil(t, m1)
-	require.NotNil(t, m2)
-
-	ctrInvoker := e.NewInvoker(ctr.Hash, e.Committee)
-	ctrInvoker.Invoke(t, stackitem.Null{}, "setWhitelistFeeContract", nativehashes.StdLib, "hexEncode", 1, 0)
-	ctrInvoker.Invoke(t, stackitem.Null{}, "setWhitelistFeeContract", nativehashes.StdLib, "hexDecode", 1, 0)
-	ctrInvoker.Invoke(t, stackitem.Make([]stackitem.Item{
-		stackitem.NewStruct([]stackitem.Item{
-			stackitem.NewBuffer(nativehashes.StdLib.BytesBE()),
-			stackitem.Make("hexDecode"),
-			stackitem.Make(1),
-			stackitem.Make(0),
-		}),
-		stackitem.NewStruct([]stackitem.Item{
-			stackitem.NewBuffer(nativehashes.StdLib.BytesBE()),
-			stackitem.Make("hexEncode"),
-			stackitem.Make(1),
-			stackitem.Make(0),
-		}),
-	}), "getWhitelistedContracts")
-	ctrInvoker.Invoke(t, stackitem.Null{}, "removeWhitelistFeeContract", nativehashes.StdLib, "hexEncode", 1)
-	ctrInvoker.Invoke(t, stackitem.Make([]stackitem.Item{
-		stackitem.NewStruct([]stackitem.Item{
-			stackitem.NewBuffer(nativehashes.StdLib.BytesBE()),
-			stackitem.Make("hexDecode"),
-			stackitem.Make(1),
-			stackitem.Make(0),
-		}),
-	}), "getWhitelistedContracts")
+	p.InvokeFail(t, "method not found: setWhitelistFeeContract/4", "setWhitelistFeeContract", nativehashes.StdLib, "hexEncode", 1, 0)
+	p.InvokeFail(t, "method not found: removeWhitelistFeeContract/3", "removeWhitelistFeeContract", nativehashes.StdLib, "hexEncode", 1)
+	p.InvokeFail(t, "method not found: getWhitelistFeeContracts/0", "getWhitelistFeeContracts")
 }
 
 const lockPeriod = 365 * 24 * 60 * 60 * 1000
@@ -1307,70 +1112,6 @@ func TestPolicy_ActivateHardfork_ShutdownOnUnknownHardfork(t *testing.T) {
 	b := e.NewUnsignedBlock(t, tx)
 	e.SignBlock(b)
 	require.ErrorIs(t, e.Chain.AddBlock(b), native.ErrUnknownHardfork)
-}
-
-func TestPolicy_WhitelistFeeNestedCalls(t *testing.T) {
-	const (
-		callerFee = 1_0000_0000
-		calleeFee = 2_0000_0000
-	)
-	check := func(t *testing.T, callT bool, calls int) {
-		bc, acc := chain.NewSingleWithCustomConfig(t, func(c *config.Blockchain) {
-			c.Hardforks = map[string]uint32{
-				config.HFFaun.String(): 0,
-			}
-		})
-		e := neotest.NewExecutor(t, bc, acc, acc)
-		p := e.CommitteeInvoker(nativehashes.PolicyContract)
-
-		callee := neotest.CompileSource(t, e.Validator.ScriptHash(), strings.NewReader(`package callee
-					func Foo() {
-						_ = 1
-					}`), &compiler.Options{Name: "callee"})
-		e.DeployContract(t, callee, nil)
-
-		var hStr strings.Builder
-		for _, b := range callee.Hash.BytesBE() {
-			fmt.Fprintf(&hStr, "\\x%02x", b)
-		}
-		imp, call := "github.com/nspcc-dev/neo-go/pkg/interop", `contract.Call(interop.Hash160(hash), "foo", contract.All)`
-		if callT {
-			imp, call = "github.com/nspcc-dev/neo-go/pkg/interop/neogointernal", `neogointernal.CallWithTokenNoRet(hash, "foo", int(contract.All))`
-		}
-		src := fmt.Sprintf(`package caller
-					import (
-						%q
-						"github.com/nspcc-dev/neo-go/pkg/interop/contract"
-					)
-					const hash = "%s"
-					func Main() {
-						%s
-					}`, imp, hStr.String(), strings.Repeat(call+"\n", calls))
-		caller := neotest.CompileSource(t, e.Validator.ScriptHash(), strings.NewReader(src), &compiler.Options{
-			Name:        "caller",
-			Permissions: []manifest.Permission{*manifest.NewPermission(manifest.PermissionWildcard)},
-		})
-		e.DeployContract(t, caller, nil)
-		callerInvoker := e.NewInvoker(caller.Hash, e.Committee)
-
-		p.Invoke(t, stackitem.Null{}, "setWhitelistFeeContract", caller.Hash, "main", 0, callerFee)
-		p.Invoke(t, stackitem.Null{}, "setWhitelistFeeContract", callee.Hash, "foo", 0, 0)
-
-		free := e.GetTxExecResult(t, callerInvoker.Invoke(t, stackitem.Null{}, "main")).GasConsumed
-
-		p.Invoke(t, stackitem.Null{}, "setWhitelistFeeContract", callee.Hash, "foo", 0, calleeFee)
-		paid := e.GetTxExecResult(t, callerInvoker.Invoke(t, stackitem.Null{}, "main")).GasConsumed
-		require.Equal(t, int64(calls*calleeFee), paid-free)
-
-		callerInvoker.InvokeWithFeeFail(t, "GAS limit exceeded executing whitelisted contract", callerFee+calleeFee/2, "main")
-	}
-	for _, callT := range []bool{false, true} {
-		for _, calls := range []int{1, 2} {
-			t.Run(fmt.Sprintf("CALLT=%t, calls=%d", callT, calls), func(t *testing.T) {
-				check(t, callT, calls)
-			})
-		}
-	}
 }
 
 func TestPolicy_BlockUnblockEvents(t *testing.T) {

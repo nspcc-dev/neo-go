@@ -78,7 +78,6 @@ type (
 		// Methods required for proper cross-native communication.
 		BlockAccountInternalDeferrable(ic *interop.Context, hash util.Uint160, handleRes func(res bool))
 		GetMaxValidUntilBlockIncrementInternal(ic *interop.Context) uint32
-		CleanWhitelist(ic *interop.Context, hash util.Uint160) error
 		interop.PolicyChecker
 	}
 

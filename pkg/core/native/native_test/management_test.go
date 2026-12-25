@@ -90,7 +90,7 @@ var (
 	}
 	iaraCSS = map[string]string{
 		nativenames.Management: `{"id":-1,"hash":"0xfffdc93764dbaddd97c48f252a53ea4643faa3fd","nef":{"magic":860243278,"compiler":"neo-core-v3.0","source":"","tokens":[],"script":"EEEa93tnQBBBGvd7Z0AQQRr3e2dAEEEa93tnQBBBGvd7Z0AQQRr3e2dAEEEa93tnQBBBGvd7Z0AQQRr3e2dAEEEa93tnQBBBGvd7Z0AQQRr3e2dA","checksum":3581846399},"manifest":{"name":"ContractManagement","abi":{"methods":[{"name":"deploy","offset":0,"parameters":[{"name":"nefFile","type":"ByteArray"},{"name":"manifest","type":"ByteArray"}],"returntype":"Array","safe":false},{"name":"deploy","offset":7,"parameters":[{"name":"nefFile","type":"ByteArray"},{"name":"manifest","type":"ByteArray"},{"name":"data","type":"Any"}],"returntype":"Array","safe":false},{"name":"destroy","offset":14,"parameters":[],"returntype":"Void","safe":false},{"name":"getContract","offset":21,"parameters":[{"name":"hash","type":"Hash160"}],"returntype":"Array","safe":true},{"name":"getContractById","offset":28,"parameters":[{"name":"id","type":"Integer"}],"returntype":"Array","safe":true},{"name":"getContractHashes","offset":35,"parameters":[],"returntype":"InteropInterface","safe":true},{"name":"getMinimumDeploymentFee","offset":42,"parameters":[],"returntype":"Integer","safe":true},{"name":"hasMethod","offset":49,"parameters":[{"name":"hash","type":"Hash160"},{"name":"method","type":"String"},{"name":"pcount","type":"Integer"}],"returntype":"Boolean","safe":true},{"name":"isContract","offset":56,"parameters":[{"name":"hash","type":"Hash160"}],"returntype":"Boolean","safe":true},{"name":"setMinimumDeploymentFee","offset":63,"parameters":[{"name":"value","type":"Integer"}],"returntype":"Void","safe":false},{"name":"update","offset":70,"parameters":[{"name":"nefFile","type":"ByteArray"},{"name":"manifest","type":"ByteArray"}],"returntype":"Void","safe":false},{"name":"update","offset":77,"parameters":[{"name":"nefFile","type":"ByteArray"},{"name":"manifest","type":"ByteArray"},{"name":"data","type":"Any"}],"returntype":"Void","safe":false}],"events":[{"name":"Deploy","parameters":[{"name":"Hash","type":"Hash160"}]},{"name":"Update","parameters":[{"name":"Hash","type":"Hash160"}]},{"name":"Destroy","parameters":[{"name":"Hash","type":"Hash160"}]}]},"features":{},"groups":[],"permissions":[{"contract":"*","methods":"*"}],"supportedstandards":[],"trusts":[],"extra":null},"updatecounter":1}`,
-		nativenames.Policy:     `{"id":-7,"hash":"0xcc5e4edd9f5f8dba8bb65734541df7a1c081c67b","nef":{"magic":860243278,"compiler":"neo-core-v3.0","source":"","tokens":[],"script":"EEEa93tnQBBBGvd7Z0AQQRr3e2dAEEEa93tnQBBBGvd7Z0AQQRr3e2dAEEEa93tnQBBBGvd7Z0AQQRr3e2dAEEEa93tnQBBBGvd7Z0AQQRr3e2dAEEEa93tnQBBBGvd7Z0AQQRr3e2dAEEEa93tnQBBBGvd7Z0AQQRr3e2dAEEEa93tnQBBBGvd7Z0AQQRr3e2dAEEEa93tnQBBBGvd7Z0AQQRr3e2dAEEEa93tnQBBBGvd7Z0AQQRr3e2dA","checksum":1171474237},"manifest":{"name":"PolicyContract","abi":{"methods":[{"name":"activateHardfork","offset":0,"parameters":[{"name":"hardfork","type":"String"},{"name":"activationDelay","type":"Integer"}],"returntype":"Void","safe":false},{"name":"blockAccount","offset":7,"parameters":[{"name":"account","type":"Hash160"}],"returntype":"Boolean","safe":false},{"name":"getAttributeFee","offset":14,"parameters":[{"name":"attributeType","type":"Integer"}],"returntype":"Integer","safe":true},{"name":"getBlockedAccounts","offset":21,"parameters":[],"returntype":"InteropInterface","safe":true},{"name":"getExecFeeFactor","offset":28,"parameters":[],"returntype":"Integer","safe":true},{"name":"getExecPicoFeeFactor","offset":35,"parameters":[],"returntype":"Integer","safe":true},{"name":"getFeePerByte","offset":42,"parameters":[],"returntype":"Integer","safe":true},{"name":"getHardforkActivationHeight","offset":49,"parameters":[{"name":"hardfork","type":"String"}],"returntype":"Integer","safe":true},{"name":"getMaxTraceableBlocks","offset":56,"parameters":[],"returntype":"Integer","safe":true},{"name":"getMaxValidUntilBlockIncrement","offset":63,"parameters":[],"returntype":"Integer","safe":true},{"name":"getMillisecondsPerBlock","offset":70,"parameters":[],"returntype":"Integer","safe":true},{"name":"getStoragePrice","offset":77,"parameters":[],"returntype":"Integer","safe":true},{"name":"getTemporaryStorageMaxTTL","offset":84,"parameters":[],"returntype":"Integer","safe":true},{"name":"getWhitelistFeeContracts","offset":91,"parameters":[],"returntype":"InteropInterface","safe":true},{"name":"isBlocked","offset":98,"parameters":[{"name":"account","type":"Hash160"}],"returntype":"Boolean","safe":true},{"name":"recoverFund","offset":105,"parameters":[{"name":"account","type":"Hash160"},{"name":"token","type":"Hash160"}],"returntype":"Boolean","safe":false},{"name":"removeWhitelistFeeContract","offset":112,"parameters":[{"name":"contractHash","type":"Hash160"},{"name":"method","type":"String"},{"name":"argCount","type":"Integer"}],"returntype":"Void","safe":false},{"name":"setAttributeFee","offset":119,"parameters":[{"name":"attributeType","type":"Integer"},{"name":"value","type":"Integer"}],"returntype":"Void","safe":false},{"name":"setExecFeeFactor","offset":126,"parameters":[{"name":"value","type":"Integer"}],"returntype":"Void","safe":false},{"name":"setFeePerByte","offset":133,"parameters":[{"name":"value","type":"Integer"}],"returntype":"Void","safe":false},{"name":"setMaxTraceableBlocks","offset":140,"parameters":[{"name":"value","type":"Integer"}],"returntype":"Void","safe":false},{"name":"setMaxValidUntilBlockIncrement","offset":147,"parameters":[{"name":"value","type":"Integer"}],"returntype":"Void","safe":false},{"name":"setMillisecondsPerBlock","offset":154,"parameters":[{"name":"value","type":"Integer"}],"returntype":"Void","safe":false},{"name":"setStoragePrice","offset":161,"parameters":[{"name":"value","type":"Integer"}],"returntype":"Void","safe":false},{"name":"setTemporaryStorageMaxTTL","offset":168,"parameters":[{"name":"value","type":"Integer"}],"returntype":"Void","safe":false},{"name":"setWhitelistFeeContract","offset":175,"parameters":[{"name":"contractHash","type":"Hash160"},{"name":"method","type":"String"},{"name":"argCount","type":"Integer"},{"name":"fixedFee","type":"Integer"}],"returntype":"Void","safe":false},{"name":"unblockAccount","offset":182,"parameters":[{"name":"account","type":"Hash160"}],"returntype":"Boolean","safe":false}],"events":[{"name":"MillisecondsPerBlockChanged","parameters":[{"name":"old","type":"Integer"},{"name":"new","type":"Integer"}]},{"name":"WhitelistFeeChanged","parameters":[{"name":"contract","type":"Hash160"},{"name":"method","type":"String"},{"name":"argCount","type":"Integer"},{"name":"fee","type":"Any"}]},{"name":"RecoveredFund","parameters":[{"name":"account","type":"Hash160"}]},{"name":"HardforkActivationScheduled","parameters":[{"name":"hardfork","type":"String"},{"name":"activationHeight","type":"Integer"}]},{"name":"AccountBlocked","parameters":[{"name":"account","type":"Hash160"}]},{"name":"AccountUnblocked","parameters":[{"name":"account","type":"Hash160"}]}]},"features":{},"groups":[],"permissions":[{"contract":"*","methods":"*"}],"supportedstandards":[],"trusts":[],"extra":null},"updatecounter":1}`,
+		nativenames.Policy:     `{"id":-7,"hash":"0xcc5e4edd9f5f8dba8bb65734541df7a1c081c67b","nef":{"magic":860243278,"compiler":"neo-core-v3.0","source":"","tokens":[],"script":"EEEa93tnQBBBGvd7Z0AQQRr3e2dAEEEa93tnQBBBGvd7Z0AQQRr3e2dAEEEa93tnQBBBGvd7Z0AQQRr3e2dAEEEa93tnQBBBGvd7Z0AQQRr3e2dAEEEa93tnQBBBGvd7Z0AQQRr3e2dAEEEa93tnQBBBGvd7Z0AQQRr3e2dAEEEa93tnQBBBGvd7Z0AQQRr3e2dAEEEa93tnQBBBGvd7Z0AQQRr3e2dA","checksum":1262861563},"manifest":{"name":"PolicyContract","abi":{"methods":[{"name":"activateHardfork","offset":0,"parameters":[{"name":"hardfork","type":"String"},{"name":"activationDelay","type":"Integer"}],"returntype":"Void","safe":false},{"name":"blockAccount","offset":7,"parameters":[{"name":"account","type":"Hash160"}],"returntype":"Boolean","safe":false},{"name":"getAttributeFee","offset":14,"parameters":[{"name":"attributeType","type":"Integer"}],"returntype":"Integer","safe":true},{"name":"getBlockedAccounts","offset":21,"parameters":[],"returntype":"InteropInterface","safe":true},{"name":"getExecFeeFactor","offset":28,"parameters":[],"returntype":"Integer","safe":true},{"name":"getExecPicoFeeFactor","offset":35,"parameters":[],"returntype":"Integer","safe":true},{"name":"getFeePerByte","offset":42,"parameters":[],"returntype":"Integer","safe":true},{"name":"getHardforkActivationHeight","offset":49,"parameters":[{"name":"hardfork","type":"String"}],"returntype":"Integer","safe":true},{"name":"getMaxTraceableBlocks","offset":56,"parameters":[],"returntype":"Integer","safe":true},{"name":"getMaxValidUntilBlockIncrement","offset":63,"parameters":[],"returntype":"Integer","safe":true},{"name":"getMillisecondsPerBlock","offset":70,"parameters":[],"returntype":"Integer","safe":true},{"name":"getStoragePrice","offset":77,"parameters":[],"returntype":"Integer","safe":true},{"name":"getTemporaryStorageMaxTTL","offset":84,"parameters":[],"returntype":"Integer","safe":true},{"name":"isBlocked","offset":91,"parameters":[{"name":"account","type":"Hash160"}],"returntype":"Boolean","safe":true},{"name":"recoverFund","offset":98,"parameters":[{"name":"account","type":"Hash160"},{"name":"token","type":"Hash160"}],"returntype":"Boolean","safe":false},{"name":"setAttributeFee","offset":105,"parameters":[{"name":"attributeType","type":"Integer"},{"name":"value","type":"Integer"}],"returntype":"Void","safe":false},{"name":"setExecFeeFactor","offset":112,"parameters":[{"name":"value","type":"Integer"}],"returntype":"Void","safe":false},{"name":"setFeePerByte","offset":119,"parameters":[{"name":"value","type":"Integer"}],"returntype":"Void","safe":false},{"name":"setMaxTraceableBlocks","offset":126,"parameters":[{"name":"value","type":"Integer"}],"returntype":"Void","safe":false},{"name":"setMaxValidUntilBlockIncrement","offset":133,"parameters":[{"name":"value","type":"Integer"}],"returntype":"Void","safe":false},{"name":"setMillisecondsPerBlock","offset":140,"parameters":[{"name":"value","type":"Integer"}],"returntype":"Void","safe":false},{"name":"setStoragePrice","offset":147,"parameters":[{"name":"value","type":"Integer"}],"returntype":"Void","safe":false},{"name":"setTemporaryStorageMaxTTL","offset":154,"parameters":[{"name":"value","type":"Integer"}],"returntype":"Void","safe":false},{"name":"unblockAccount","offset":161,"parameters":[{"name":"account","type":"Hash160"}],"returntype":"Boolean","safe":false}],"events":[{"name":"MillisecondsPerBlockChanged","parameters":[{"name":"old","type":"Integer"},{"name":"new","type":"Integer"}]},{"name":"WhitelistFeeChanged","parameters":[{"name":"contract","type":"Hash160"},{"name":"method","type":"String"},{"name":"argCount","type":"Integer"},{"name":"fee","type":"Any"}]},{"name":"RecoveredFund","parameters":[{"name":"account","type":"Hash160"}]},{"name":"HardforkActivationScheduled","parameters":[{"name":"hardfork","type":"String"},{"name":"activationHeight","type":"Integer"}]},{"name":"AccountBlocked","parameters":[{"name":"account","type":"Hash160"}]},{"name":"AccountUnblocked","parameters":[{"name":"account","type":"Hash160"}]}]},"features":{},"groups":[],"permissions":[{"contract":"*","methods":"*"}],"supportedstandards":[],"trusts":[],"extra":null},"updatecounter":1}`,
 	}
 	jackalopeCSS = map[string]string{}
 )
@@ -1560,99 +1560,6 @@ func TestManagement_DestroyStorageFee(t *testing.T) {
 	require.Equal(t, baseFee+itemCount*itemFee, res.GasConsumed)
 }
 
-func TestManagement_WhitelistedUpdate(t *testing.T) {
-	bc, acc := chain.NewSingleWithCustomConfig(t, func(cfg *config.Blockchain) {
-		cfg.Hardforks = map[string]uint32{
-			config.HFFaun.String(): 0,
-		}
-	})
-	e := neotest.NewExecutor(t, bc, acc, acc)
-	m := e.CommitteeInvoker(nativehashes.ContractManagement)
-	p := e.CommitteeInvoker(nativehashes.PolicyContract)
-	src := `package free
-		import "github.com/nspcc-dev/neo-go/pkg/interop/native/management"
-		func FreeInc(i int) int {
-			i++
-			return i
-		}
-		func Update(m []byte) {
-			management.Update(nil, m)
-		}
-		func Destroy() {
-			management.Destroy()
-		}`
-
-	ctr := neotest.CompileSource(t, e.Validator.ScriptHash(), strings.NewReader(src), &compiler.Options{
-		Name: "free contract",
-		Permissions: []manifest.Permission{
-			{
-				Methods: manifest.WildStrings{
-					Value: []string{"update", "destroy"},
-				},
-			},
-		},
-	})
-	m.DeployContract(t, ctr, nil)
-
-	// Whitelist some method and check execution price and notifications.
-	ctrInvoker := e.NewInvoker(ctr.Hash, e.Committee)
-	h1 := ctrInvoker.Invoke(t, stackitem.Make(2), "freeInc", 1) // reference invocation.
-	txWhitelist := p.Invoke(t, stackitem.Null{}, "setWhitelistFeeContract", ctr.Hash, "freeInc", 1, 0)
-	h2 := ctrInvoker.Invoke(t, stackitem.Make(2), "freeInc", 1) // free invocation.
-	res1 := e.GetTxExecResult(t, h1)
-	res2 := e.GetTxExecResult(t, h2)
-	require.Less(t, res2.GasConsumed, res1.GasConsumed)
-	e.CheckTxNotificationEvent(t, txWhitelist, 0, state.NotificationEvent{
-		ScriptHash: nativehashes.PolicyContract,
-		Name:       "WhitelistFeeChanged",
-		Item: stackitem.NewArray([]stackitem.Item{
-			stackitem.Make(ctr.Hash.BytesBE()),
-			stackitem.Make("freeInc"),
-			stackitem.Make(1),
-			stackitem.Make(0),
-		}),
-	})
-
-	// Update this contract and check that whitelist is cleared.
-	ctr.Manifest.Permissions = []manifest.Permission{
-		{
-			Methods: manifest.WildStrings{
-				Value: []string{"update", "destroy", "someNewMethod"},
-			},
-		},
-	}
-	rawManifest, err := json.Marshal(ctr.Manifest)
-	require.NoError(t, err)
-	txUpdate := ctrInvoker.Invoke(t, stackitem.Null{}, "update", stackitem.Make(rawManifest)) // update invalidates all whitelisted methods of the contract.
-	h3 := ctrInvoker.Invoke(t, stackitem.Make(2), "freeInc", 1)                               // non-free invocation.
-	res3 := e.GetTxExecResult(t, h3)
-	require.Equal(t, res1.GasConsumed, res3.GasConsumed)
-	e.CheckTxNotificationEvent(t, txUpdate, 0, state.NotificationEvent{
-		ScriptHash: nativehashes.PolicyContract,
-		Name:       "WhitelistFeeChanged",
-		Item: stackitem.NewArray([]stackitem.Item{
-			stackitem.Make(ctr.Hash.BytesBE()),
-			stackitem.Make("freeInc"),
-			stackitem.Make(1),
-			stackitem.Null{},
-		}),
-	})
-
-	// Set the whitelist one more time and destroy the contract, check that whitelist is cleared.
-	p.Invoke(t, stackitem.Null{}, "setWhitelistFeeContract", ctr.Hash, "freeInc", 1, 0)
-	txDestroy := ctrInvoker.Invoke(t, stackitem.Null{}, "destroy") // destroy invalidates all whitelisted methods of the contract.
-	e.CheckTxNotificationEvent(t, txDestroy, 0, state.NotificationEvent{
-		ScriptHash: nativehashes.PolicyContract,
-		Name:       "WhitelistFeeChanged",
-		Item: stackitem.NewArray([]stackitem.Item{
-			stackitem.Make(ctr.Hash.BytesBE()),
-			stackitem.Make("freeInc"),
-			stackitem.Make(1),
-			stackitem.Null{},
-		}),
-	})
-}
-
 func TestManagement_DestroyNotificationsIara(t *testing.T) {
 	bc, acc := chain.NewSingleWithCustomConfig(t, func(cfg *config.Blockchain) {
 		cfg.Hardforks = map[string]uint32{
@@ -1666,12 +1573,8 @@ func TestManagement_DestroyNotificationsIara(t *testing.T) {
 	e.AddNewBlock(t)
 
 	m := e.CommitteeInvoker(nativehashes.ContractManagement)
-	p := e.CommitteeInvoker(nativehashes.PolicyContract)
 	src := `package destroytest
 		import "github.com/nspcc-dev/neo-go/pkg/interop/native/management"
-		func FreeInc(i int) int {
-			return i + 1
-		}
 		func Destroy() {
 			management.Destroy()
 		}`
@@ -1686,7 +1589,6 @@ func TestManagement_DestroyNotificationsIara(t *testing.T) {
 		},
 	})
 	m.DeployContract(t, ctr, nil)
-	p.Invoke(t, stackitem.Null{}, "setWhitelistFeeContract", ctr.Hash, "freeInc", 1, 0)
 
 	txDestroy := e.NewInvoker(ctr.Hash, e.Committee).Invoke(t, stackitem.Null{}, "destroy")
 	e.CheckTxNotificationEvents(t, txDestroy, []state.NotificationEvent{
@@ -1694,16 +1596,6 @@ func TestManagement_DestroyNotificationsIara(t *testing.T) {
 			ScriptHash: nativehashes.PolicyContract,
 			Name:       "AccountBlocked",
 			Item:       stackitem.NewArray([]stackitem.Item{stackitem.NewByteArray(ctr.Hash.BytesBE())}),
-		},
-		{
-			ScriptHash: nativehashes.PolicyContract,
-			Name:       "WhitelistFeeChanged",
-			Item: stackitem.NewArray([]stackitem.Item{
-				stackitem.Make(ctr.Hash.BytesBE()),
-				stackitem.Make("freeInc"),
-				stackitem.Make(1),
-				stackitem.Null{},
-			}),
 		},
 		{
 			ScriptHash: nativehashes.ContractManagement,

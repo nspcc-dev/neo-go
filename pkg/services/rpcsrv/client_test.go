@@ -259,36 +259,21 @@ func TestClientPolicyContract(t *testing.T) {
 	require.NoError(t, err)
 	txblock3, err := polis.BlockAccountUnsigned(blocked[2])
 	require.NoError(t, err)
-	var stdM *manifest.Manifest
-	for _, cs := range chain.GetNatives() {
-		if cs.Manifest.Name == nativenames.StdLib {
-			stdM = &cs.Manifest
-			break
-		}
-	}
-	m1 := stdM.ABI.GetMethod("hexDecode", 1)
-	m2 := stdM.ABI.GetMethod("hexEncode", 1)
-	require.NotNil(t, m1)
-	require.NotNil(t, m2)
-	whitelisted := []state.WhitelistFeeContract{
-		{Hash: nativehashes.StdLib, Method: "hexDecode", ArgCnt: 1, Fee: 0},
-		{Hash: nativehashes.StdLib, Method: "hexEncode", ArgCnt: 1, Fee: 0},
-	}
-	txwhitelist1, err := polis.SetWhitelistFeeContractUnsigned(whitelisted[0].Hash, "hexDecode", 1, 0)
-	require.NoError(t, err)
-	txwhitelist2, err := polis.SetWhitelistFeeContractUnsigned(whitelisted[1].Hash, "hexEncode", 1, 0)
-	require.NoError(t, err)
+	_, err = polis.SetWhitelistFeeContractUnsigned(nativehashes.StdLib, "hexDecode", 1, 0) //nolint:staticcheck // testing deprecated wrapper.
+	require.ErrorContains(t, err, "Contract fee whitelist has been removed.")
+	_, err = polis.RemoveWhitelistFeeContractUnsigned(nativehashes.StdLib, "hexDecode", 1) //nolint:staticcheck // testing deprecated wrapper.
+	require.ErrorContains(t, err, "Contract fee whitelist has been removed.")
 	txttl, err := polis.SetTemporaryStorageMaxTTLUnsigned(100500)
 	require.NoError(t, err)
 	const iaraDelay = 100
 	txhf, err := polis.ActivateHardforkUnsigned(config.HFIara, iaraDelay)
 	require.NoError(t, err)
 
-	for _, tx := range []*transaction.Transaction{txtransfer1, txattr, txblock1, txblock2, txblock3, txwhitelist1, txwhitelist2, txttl, txhf, txstorage, txnetfee, txexec} {
+	for _, tx := range []*transaction.Transaction{txtransfer1, txattr, txblock1, txblock2, txblock3, txttl, txhf, txstorage, txnetfee, txexec} {
 		tx.Scripts[0].InvocationScript = testchain.SignCommittee(tx)
 	}
 
-	bl := testchain.NewBlock(t, chain, 1, 0, txtransfer1, txattr, txblock1, txblock2, txblock3, txwhitelist1, txwhitelist2, txttl, txhf, txstorage, txnetfee, txexec)
+	bl := testchain.NewBlock(t, chain, 1, 0, txtransfer1, txattr, txblock1, txblock2, txblock3, txttl, txhf, txstorage, txnetfee, txexec)
 	_, err = c.SubmitBlock(*bl)
 	require.NoError(t, err)
 	txBlockTimestamp := bl.Timestamp
@@ -347,29 +332,16 @@ func TestClientPolicyContract(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, blocked, all)
 
-	allWhitelisted, err := polizei.GetWhitelistFeeContractsExpanded(100)
+	allWhitelisted, err := polizei.GetWhitelistFeeContractsExpanded(100) //nolint:staticcheck // testing deprecated wrapper.
 	require.NoError(t, err)
-	require.Equal(t, whitelisted, allWhitelisted)
+	require.Empty(t, allWhitelisted)
 
-	whitelistedIt, err := polizei.GetWhitelistFeeContracts()
+	whitelistedIt, err := polizei.GetWhitelistFeeContracts() //nolint:staticcheck // testing deprecated wrapper.
 	require.NoError(t, err)
 	allWhitelisted, err = whitelistedIt.Next(100)
 	require.NoError(t, err)
-	require.Equal(t, whitelisted, allWhitelisted)
+	require.Empty(t, allWhitelisted)
 	require.NoError(t, whitelistedIt.Terminate())
-
-	txwhitelist3, err := polis.RemoveWhitelistFeeContractUnsigned(whitelisted[0].Hash, "hexDecode", 1)
-	require.NoError(t, err)
-	for _, tx := range []*transaction.Transaction{txwhitelist3} {
-		tx.Scripts[0].InvocationScript = testchain.SignCommittee(tx)
-	}
-	bl = testchain.NewBlock(t, chain, 1, 0, txwhitelist3)
-	_, err = c.SubmitBlock(*bl)
-	require.NoError(t, err)
-
-	allWhitelisted, err = polizei.GetWhitelistFeeContractsExpanded(100)
-	require.NoError(t, err)
-	require.Equal(t, []state.WhitelistFeeContract{whitelisted[1]}, allWhitelisted)
 
 	b := testchain.NewBlockWithOptions(t, chain, func(b *block.Block) {
 		b.Index += 1

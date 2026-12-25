@@ -129,7 +129,7 @@ func genContractCallPermissionsCount(t *testing.T, chain *core.Blockchain, nopNs
 			callerNEF, err := nef.NewFile(callerScript)
 			require.NoError(b, err)
 			ic.VM.LoadNEFMethod(callerNEF, callerManifest, util.Uint160{}, hash.Hash160(callerScript),
-				callflag.All, false, 0, -1, nil, nil, false)
+				callflag.All, false, 0, -1, nil, nil)
 
 			benchInterop(b, chain, ic, benchCase{
 				f:           contract.Call,
@@ -263,7 +263,7 @@ func genContractCallNativeRefsDelta(t *testing.T, chain *core.Blockchain, nopNs 
 				ic.SpawnVM()
 				ic.VM.SetGasLimit(-1)
 				ic.VM.LoadNEFMethod(&hfMD.NEF, &hfMD.Manifest, util.Uint160{}, hfMD.Hash,
-					callflag.All, false, method.SyscallOffset, -1, nil, nil, false)
+					callflag.All, false, method.SyscallOffset, -1, nil, nil)
 				ic.VM.Estack().PushItem(arr)
 				ic.VM.Estack().PushVal(0)
 
@@ -958,7 +958,7 @@ func genNotifyEventsCount(t *testing.T, chain *core.Blockchain, nopNs float64) [
 			nefFile, err := nef.NewFile(script)
 			require.NoError(b, err)
 			ic := feebench.NewContext(b, chain, nil)
-			ic.VM.LoadNEFMethod(nefFile, m, util.Uint160{}, hash.Hash160(script), callflag.All, false, 0, -1, nil, nil, false)
+			ic.VM.LoadNEFMethod(nefFile, m, util.Uint160{}, hash.Hash160(script), callflag.All, false, 0, -1, nil, nil)
 
 			benchInterop(b, chain, ic, benchCase{
 				f:           runtime.Notify,
@@ -992,7 +992,7 @@ func genNotifyParamsCount(t *testing.T, chain *core.Blockchain, nopNs float64) [
 			nefFile, err := nef.NewFile(script)
 			require.NoError(b, err)
 			ic := feebench.NewContext(b, chain, nil)
-			ic.VM.LoadNEFMethod(nefFile, m, util.Uint160{}, hash.Hash160(script), callflag.All, false, 0, -1, nil, nil, false)
+			ic.VM.LoadNEFMethod(nefFile, m, util.Uint160{}, hash.Hash160(script), callflag.All, false, 0, -1, nil, nil)
 
 			benchInterop(b, chain, ic, benchCase{
 				f:           runtime.Notify,
@@ -1036,7 +1036,7 @@ func genNotifyItemsCount(t *testing.T, chain *core.Blockchain, nopNs float64) []
 			nefFile, err := nef.NewFile(script)
 			require.NoError(b, err)
 			ic := feebench.NewContext(b, chain, nil)
-			ic.VM.LoadNEFMethod(nefFile, m, util.Uint160{}, hash.Hash160(script), callflag.All, false, 0, -1, nil, nil, false)
+			ic.VM.LoadNEFMethod(nefFile, m, util.Uint160{}, hash.Hash160(script), callflag.All, false, 0, -1, nil, nil)
 
 			benchInterop(b, chain, ic, benchCase{
 				f:           runtime.Notify,
