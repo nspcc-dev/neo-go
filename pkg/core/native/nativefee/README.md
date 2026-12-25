@@ -6,6 +6,7 @@ contract method prices.
 ## Content and format
 
 - `management_test.go` contains ContractManagement benchmark generators.
+- `treasury_test.go` contains Treasury payment benchmark generators.
 - `bench_test.go` sets up native contract benchmark contexts.
 - `prices_test.go` measures the NOP baseline and writes the generated CSV files.
 - `benchmark_results/<contract>/<method>.csv` contains measurements for one
@@ -70,3 +71,11 @@ Prices apply from Iara. CPU coefficients use ×1000 NOP precision.
 `N` is the number of storage items deleted from the contract's storage. The
 per-item fee charges for cleanup work even if execution later faults and the
 deletions are rolled back.
+
+### Treasury
+
+| Method | Fee model | Basis |
+| --- | ---: | --- |
+| `verify` | `S` | Committee state lookup. |
+| `onNEP11Payment` | `2479` | Measured processing cost: `2.478022 NOPs`, rounded up. |
+| `onNEP17Payment` | `2791` | Measured processing cost: `2.790565 NOPs`, rounded up. |
