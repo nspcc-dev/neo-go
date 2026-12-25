@@ -155,14 +155,17 @@ func (o *Oracle) CreateResponseTx(gasForResponse int64, vub uint32, resp *transa
 	tx.NetworkFee += netFee
 	size += sizeDelta
 
-	currNetFee := tx.NetworkFee + int64(size)*o.Chain.FeePerByte()
+	// Blockchain requires attribute fees (e.g. OracleResponse attribute fee set via Policy)
+	// on top of size-based fee, so they must be included into the network fee.
+	attrFee := o.Chain.CalculateAttributesFee(tx)
+	currNetFee := tx.NetworkFee + int64(size)*o.Chain.FeePerByte() + attrFee
 	if currNetFee > gasForResponse {
 		attrSize := io.GetVarSize(tx.Attributes)
 		resp.Code = transaction.InsufficientFunds
 		resp.Result = nil
 		size = size - attrSize + io.GetVarSize(tx.Attributes)
 	}
-	tx.NetworkFee += int64(size) * o.Chain.FeePerByte() // 233
+	tx.NetworkFee += int64(size)*o.Chain.FeePerByte() + attrFee // 233
 
 	// Calculate system fee.
 	tx.SystemFee = gasForResponse - tx.NetworkFee
