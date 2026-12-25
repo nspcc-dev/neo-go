@@ -49,6 +49,8 @@ Prices apply from Iara. CPU coefficients use ×1000 NOP precision.
 
 - `S = fee.DiskAccess`.
 - `L = S` for non-native or missing contracts; `L = 0` for existing native contracts.
+- `C = 2 * S` when the recipient contract's `onNEP17Payment` is invoked; `C = 0`
+  otherwise. It covers the recipient's block record and whitelist entry lookups.
 
 ### ContractManagement
 
@@ -70,3 +72,51 @@ Prices apply from Iara. CPU coefficients use ×1000 NOP precision.
 `N` is the number of storage items deleted from the contract's storage. The
 per-item fee charges for cleanup work even if execution later faults and the
 deletions are rolled back.
+
+### Policy
+
+| Method | Fee model | Basis |
+| --- | ---: | --- |
+| `blockAccount` | `10 * S + C` | Committee authorization, account blocking, vote revocation and GAS reward distribution; breakdown below. |
+| `unblockAccount` | `2 * S` | Committee lookup and block record lookup. |
+| `removeWhitelistFeeContract` | `3 * S` | Committee, contract state and whitelist entry lookups. |
+| `recoverFund` | `6 * S` | Committee authorization, recovery eligibility and token call checks; breakdown below. |
+| `activateHardfork` | `2 * S` | Committee lookup and hardfork schedule access. |
+
+#### blockAccount
+
+The base fee covers the maximum path: a voting account with a non-zero GAS
+reward.
+
+| State | Cost |
+| --- | ---: |
+| Committee | `S` |
+| Account block record | `S` |
+| NEO account state | `S` |
+| Voter turnout | `S` |
+| GAS-per-block history | `S` |
+| Candidate GAS-per-vote | `S` |
+| Candidate state | `S` |
+| Treasury GAS balance | `S` |
+| GAS total supply | `S` |
+| Treasury contract state | `S` |
+
+#### recoverFund
+
+The base fee covers the path with a positive token balance and calls to both
+`balanceOf` and `transfer`.
+
+| State | Cost |
+| --- | ---: |
+| Committee | `S` |
+| Account block record and blocking timestamp | `S` |
+| Token contract state | `S` |
+| Token contract block record | `S` |
+| Token whitelist entry for `balanceOf` | `S` |
+| Token whitelist entry for `transfer` | `S` |
+
+#### activateHardfork
+
+The fee includes `S` for the committee lookup and `S` for the target hardfork
+lookup/update and the schedule scan combined. This assumes that the small set of
+hardfork records lies close together in storage under its dedicated prefix.
