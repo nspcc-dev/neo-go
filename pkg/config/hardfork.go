@@ -75,7 +75,8 @@ const (
 	// https://github.com/neo-project/neo/pull/4870), #4566 (ported from
 	// https://github.com/neo-project/neo-vm/pull/619,
 	// https://github.com/neo-project/neo-vm/pull/627 and
-	// https://github.com/neo-project/neo/pull/4847).
+	// https://github.com/neo-project/neo/pull/4847), #4627 (ported from
+	// https://github.com/neo-project/neo/pull/4928).
 	HFIara // Iara
 	// HFJackalope represents hard-fork introduced in #4446 (ported from
 	// https://github.com/neo-project/neo/pull/4791).

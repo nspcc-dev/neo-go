@@ -499,11 +499,6 @@ func (m *Management) Update(ic *interop.Context, hash util.Uint160, neff *nef.Fi
 		return nil, errors.New("the contract reached the maximum number of updates")
 	}
 
-	err = m.Policy.CleanWhitelist(ic, hash)
-	if err != nil {
-		return nil, fmt.Errorf("failed to clean whitelist for %s: %w", oldcontract.Hash.StringLE(), err)
-	}
-
 	contract = *oldcontract // Make a copy, don't ruin (potentially) cached contract.
 	// if NEF was provided, update the contract script
 	if neff != nil {
@@ -583,10 +578,6 @@ func (m *Management) destroyInternalDeferrable(ic *interop.Context, _ []stackite
 
 	if blockBeforeErase {
 		m.Policy.BlockAccountInternalDeferrable(ic, hash, func(_ bool) { // no `blockAccount` result handling.
-			err = m.Policy.CleanWhitelist(ic, hash)
-			if err != nil {
-				panic(fmt.Errorf("failed to clean whitelist for %s: %w", contract.Hash.StringLE(), err))
-			}
 			erase()
 			err = m.emitNotification(ic, contractDestroyNotificationName, hash)
 			if err != nil {
@@ -598,10 +589,6 @@ func (m *Management) destroyInternalDeferrable(ic *interop.Context, _ []stackite
 		erase()
 
 		m.Policy.BlockAccountInternalDeferrable(ic, hash, func(_ bool) { // no `blockAccount` result handling.
-			err = m.Policy.CleanWhitelist(ic, hash)
-			if err != nil {
-				panic(fmt.Errorf("failed to clean whitelist for %s: %w", contract.Hash.StringLE(), err))
-			}
 			err = m.emitNotification(ic, contractDestroyNotificationName, hash)
 			if err != nil {
 				panic(err)

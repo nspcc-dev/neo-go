@@ -35,3 +35,12 @@ registration way via `registerCandidate` method call is supported via
 Removal of `registerCandidate`–based support of candidate registration will be
 done once `registerCandidate` method is officially deprecated and removed from
 the NeoToken manifest with the subsequent hardfork.
+
+## Contract fee whitelist wrappers
+
+Contract fee whitelists have been removed and the `setWhitelistFeeContract`,
+`removeWhitelistFeeContract`, and `getWhitelistFeeContracts` methods are removed
+from the native Policy contract manifest starting from the Iara hardfork. The
+corresponding Go wrappers in `pkg/rpcclient/policy` and
+`pkg/interop/native/policy` are deprecated and will be removed in a future
+release.

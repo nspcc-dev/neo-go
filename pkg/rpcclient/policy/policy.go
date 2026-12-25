@@ -78,6 +78,9 @@ type BlockedAccountsIterator struct {
 }
 
 // WhitelistedContractIterator is used for iterating over GetWhitelistFeeContracts results.
+//
+// Deprecated: contract fee whitelists have been removed and Policy whitelist
+// methods are removed starting from [config.HFIara].
 type WhitelistedContractIterator struct {
 	client   Invoker
 	session  uuid.UUID
@@ -521,6 +524,9 @@ func unblockScript(account util.Uint160) []byte {
 // It uses the `setWhitelistFeeContract` method which is active starting from
 // [config.HFFaun] hardfork. The returned values are transaction hash, its
 // ValidUntilBlock value and an error if any.
+//
+// Deprecated: contract fee whitelists have been removed and this method is
+// removed from the Policy ABI starting from [config.HFIara].
 func (c *Contract) SetWhitelistFeeContract(h util.Uint160, method string, argCnt int, fee int) (util.Uint256, uint32, error) {
 	return c.actor.SendRun(setWhitelistFeeContractScript(h, method, argCnt, fee))
 }
@@ -530,6 +536,9 @@ func (c *Contract) SetWhitelistFeeContract(h util.Uint160, method string, argCnt
 // execution fee. It uses the `setWhitelistFeeContract` method which is active
 // starting from [config.HFFaun] hardfork. This transaction is signed but not
 // sent to the network, instead it's returned to the caller.
+//
+// Deprecated: contract fee whitelists have been removed and this method is
+// removed from the Policy ABI starting from [config.HFIara].
 func (c *Contract) SetWhitelistFeeContractTransaction(h util.Uint160, method string, argCnt int, fee int) (*transaction.Transaction, error) {
 	return c.actor.MakeRun(setWhitelistFeeContractScript(h, method, argCnt, fee))
 }
@@ -539,6 +548,9 @@ func (c *Contract) SetWhitelistFeeContractTransaction(h util.Uint160, method str
 // It uses the `setWhitelistFeeContract` method which is active starting from
 // [config.HFFaun] hardfork. This transaction is not signed and just returned to
 // the caller.
+//
+// Deprecated: contract fee whitelists have been removed and this method is
+// removed from the Policy ABI starting from [config.HFIara].
 func (c *Contract) SetWhitelistFeeContractUnsigned(h util.Uint160, method string, argCnt int, fee int) (*transaction.Transaction, error) {
 	return c.actor.MakeUnsignedRun(setWhitelistFeeContractScript(h, method, argCnt, fee), nil)
 }
@@ -554,6 +566,9 @@ func setWhitelistFeeContractScript(h util.Uint160, method string, argCnt int, fe
 // execution fee. It uses the `removeWhitelistFeeContract` method which is
 // active starting from [config.HFFaun] hardfork. The returned values are
 // transaction hash, its ValidUntilBlock value and an error if any.
+//
+// Deprecated: contract fee whitelists have been removed and this method is
+// removed from the Policy ABI starting from [config.HFIara].
 func (c *Contract) RemoveWhitelistFeeContract(h util.Uint160, method string, argCnt int) (util.Uint256, uint32, error) {
 	return c.actor.SendRun(removeWhitelistFeeContractScript(h, method, argCnt))
 }
@@ -563,6 +578,9 @@ func (c *Contract) RemoveWhitelistFeeContract(h util.Uint160, method string, arg
 // execution fee. It uses the `removeWhitelistFeeContract` method which is
 // active starting from [config.HFFaun] hardfork. This transaction is signed but
 // not sent to the network, instead it's returned to the caller.
+//
+// Deprecated: contract fee whitelists have been removed and this method is
+// removed from the Policy ABI starting from [config.HFIara].
 func (c *Contract) RemoveWhitelistFeeContractTransaction(h util.Uint160, method string, argCnt int) (*transaction.Transaction, error) {
 	return c.actor.MakeRun(removeWhitelistFeeContractScript(h, method, argCnt))
 }
@@ -572,6 +590,9 @@ func (c *Contract) RemoveWhitelistFeeContractTransaction(h util.Uint160, method 
 // execution fee. It uses the `removeWhitelistFeeContract` method which is
 // active starting from [config.HFFaun] hardfork. This transaction is not signed
 // and just returned to the caller.
+//
+// Deprecated: contract fee whitelists have been removed and this method is
+// removed from the Policy ABI starting from [config.HFIara].
 func (c *Contract) RemoveWhitelistFeeContractUnsigned(h util.Uint160, method string, argCnt int) (*transaction.Transaction, error) {
 	return c.actor.MakeUnsignedRun(removeWhitelistFeeContractScript(h, method, argCnt), nil)
 }
@@ -585,6 +606,9 @@ func removeWhitelistFeeContractScript(h util.Uint160, method string, argCnt int)
 // GetWhitelistFeeContracts returns an iterator that allows to retrieve all
 // whitelisted contract methods from it. It depends on the server to provide
 // a proper session-based iterator but can also work with an expanded one.
+//
+// Deprecated: contract fee whitelists have been removed and this method is
+// removed from the Policy ABI starting from [config.HFIara].
 func (c *ContractReader) GetWhitelistFeeContracts() (*WhitelistedContractIterator, error) {
 	sess, iter, err := unwrap.SessionIterator(c.invoker.Call(Hash, "getWhitelistFeeContracts"))
 	if err != nil {
@@ -603,6 +627,9 @@ func (c *ContractReader) GetWhitelistFeeContracts() (*WhitelistedContractIterato
 // sessions and doesn't expand iterators. It creates a script that will get num
 // of result items from the iterator right in the VM and return them to you.
 // It's only limited by VM stack and GAS available for RPC invocations.
+//
+// Deprecated: contract fee whitelists have been removed and this method is
+// removed from the Policy ABI starting from [config.HFIara].
 func (c *ContractReader) GetWhitelistFeeContractsExpanded(num int) ([]state.WhitelistFeeContract, error) {
 	arr, err := unwrap.Array(c.invoker.CallAndExpandIterator(Hash, "getWhitelistFeeContracts", num))
 	if err != nil {

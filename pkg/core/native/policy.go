@@ -1,8 +1,6 @@
 package native
 
 import (
-	"cmp"
-	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -63,8 +61,6 @@ const (
 
 	// blockedAccountPrefix is a prefix used to store blocked account.
 	blockedAccountPrefix = 15
-	// whitelistedFeeContractPrefix is a prefix used to store whitelisted contract.
-	whitelistedFeeContractPrefix = 16
 	// attributeFeePrefix is a prefix used to store attribute fee.
 	attributeFeePrefix = 20
 	// activeHardforksPrefix is a prefix used to store a mapping from hardfork
@@ -111,37 +107,20 @@ type Policy struct {
 }
 
 type PolicyCache struct {
-	execFeeFactor        uint32
-	faunInitialized      bool
-	feePerByte           int64
-	maxVerificationGas   int64
-	storagePrice         uint32
-	msPerBlock           uint32
-	maxVUBIncrement      uint32
-	maxTraceableBlocks   uint32
-	tempStorageMaxTTL    uint64
-	attributeFee         map[transaction.AttrType]uint32
-	blockedAccounts      []util.Uint160
-	whitelistedContracts []whitelistedContract
+	execFeeFactor      uint32
+	faunInitialized    bool
+	feePerByte         int64
+	maxVerificationGas int64
+	storagePrice       uint32
+	msPerBlock         uint32
+	maxVUBIncrement    uint32
+	maxTraceableBlocks uint32
+	tempStorageMaxTTL  uint64
+	attributeFee       map[transaction.AttrType]uint32
+	blockedAccounts    []util.Uint160
 	// activeHardforks holds the map of hardforks activated by Policy contract
 	// (including the configured ones).
 	activeHardforks map[config.Hardfork]uint32
-}
-
-// whitelistedContract is a structure representing a whitelisted contract cache
-// entry.
-type whitelistedContract struct {
-	state.WhitelistFeeContract
-	offset uint32
-}
-
-// Compare compares two whitelistedContract structures in the order that matches
-// the serialization format of a key used to store a whitelisted contract record.
-func (c whitelistedContract) Compare(other whitelistedContract) int {
-	return cmp.Or(
-		c.Hash.Compare(other.Hash),
-		cmp.Compare(c.offset, other.offset), // offset is stored in BE.
-	)
 }
 
 var (
@@ -160,7 +139,6 @@ func copyPolicyCache(src, dst *PolicyCache) {
 	*dst = *src
 	dst.attributeFee = maps.Clone(src.attributeFee)
 	dst.blockedAccounts = slices.Clone(src.blockedAccounts)
-	dst.whitelistedContracts = slices.Clone(src.whitelistedContracts)
 	dst.activeHardforks = maps.Clone(src.activeHardforks)
 }
 
@@ -300,7 +278,7 @@ func NewPolicy() *Policy {
 		manifest.NewParameter("method", smartcontract.StringType),
 		manifest.NewParameter("argCount", smartcontract.IntegerType),
 		manifest.NewParameter("fixedFee", smartcontract.IntegerType))
-	md = NewMethodAndPrice(p.setWhitelistFeeContract, (1<<15)*vm.OpcodePriceMultiplier, callflag.States|callflag.AllowNotify, config.HFFaun)
+	md = NewMethodAndPrice(p.whitelistRemoved, (1<<15)*vm.OpcodePriceMultiplier, callflag.States|callflag.AllowNotify, config.HFFaun, config.HFIara)
 	md.CommitteeOnly = true
 	p.AddMethod(md, desc)
 
@@ -308,12 +286,12 @@ func NewPolicy() *Policy {
 		manifest.NewParameter("contractHash", smartcontract.Hash160Type),
 		manifest.NewParameter("method", smartcontract.StringType),
 		manifest.NewParameter("argCount", smartcontract.IntegerType))
-	md = NewMethodAndPrice(p.removeWhitelistFeeContract, (1<<15)*vm.OpcodePriceMultiplier, callflag.States|callflag.AllowNotify, config.HFFaun)
+	md = NewMethodAndPrice(p.whitelistRemoved, (1<<15)*vm.OpcodePriceMultiplier, callflag.States|callflag.AllowNotify, config.HFFaun, config.HFIara)
 	md.CommitteeOnly = true
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("getWhitelistFeeContracts", smartcontract.InteropInterfaceType)
-	md = NewMethodAndPrice(p.getWhitelistFeeContracts, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates, config.HFFaun)
+	md = NewMethodAndPrice(p.getWhitelistFeeContracts, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates, config.HFFaun, config.HFIara)
 	p.AddMethod(md, desc)
 
 	desc = NewDescriptor("recoverFund", smartcontract.BoolType,
@@ -394,14 +372,13 @@ func (p *Policy) Initialize(ic *interop.Context, hf *config.Hardfork, newMD *int
 		setIntWithKey(p.ID, ic.DAO, storagePriceKey, DefaultStoragePrice)
 
 		cache := &PolicyCache{
-			execFeeFactor:        defaultExecFeeFactor,
-			feePerByte:           defaultFeePerByte,
-			maxVerificationGas:   defaultMaxVerificationGas,
-			storagePrice:         DefaultStoragePrice,
-			attributeFee:         map[transaction.AttrType]uint32{},
-			blockedAccounts:      make([]util.Uint160, 0),
-			whitelistedContracts: make([]whitelistedContract, 0),
-			activeHardforks:      make(map[config.Hardfork]uint32),
+			execFeeFactor:      defaultExecFeeFactor,
+			feePerByte:         defaultFeePerByte,
+			maxVerificationGas: defaultMaxVerificationGas,
+			storagePrice:       DefaultStoragePrice,
+			attributeFee:       map[transaction.AttrType]uint32{},
+			blockedAccounts:    make([]util.Uint160, 0),
+			activeHardforks:    make(map[config.Hardfork]uint32),
 		}
 		ic.DAO.SetCache(p.ID, cache)
 	}
@@ -510,32 +487,8 @@ func (p *Policy) fillCacheFromDAO(cache *PolicyCache, d *dao.Simple, isHardforkE
 		cache.maxTraceableBlocks = uint32(getIntWithKey(p.ID, d, MaxTraceableBlocksKey))
 	}
 
-	cache.whitelistedContracts = make([]whitelistedContract, 0)
 	if isHardforkEnabled(new(config.HFFaun), blockHeight) {
 		cache.faunInitialized = true
-		d.Seek(p.ID, storage.SeekRange{Prefix: []byte{whitelistedFeeContractPrefix}}, func(k, v []byte) bool {
-			if len(k) != util.Uint160Size+4 {
-				fErr = fmt.Errorf("unexpected whitelisted contract key length %d vs %d", len(k), util.Uint160Size+4)
-				return false
-			}
-			offset := binary.BigEndian.Uint32(k[util.Uint160Size:])
-
-			c := new(state.WhitelistFeeContract)
-			err := stackitem.DeserializeConvertible(v, c)
-			if err != nil {
-				fErr = fmt.Errorf("failed to deserialize whitelisted contract record: %w", err)
-				return false
-			}
-
-			cache.whitelistedContracts = append(cache.whitelistedContracts, whitelistedContract{
-				WhitelistFeeContract: *c,
-				offset:               offset,
-			})
-			return true
-		})
-		if fErr != nil {
-			return fmt.Errorf("failed to initialize whitelisted contracts: %w", fErr)
-		}
 	}
 
 	cache.activeHardforks = make(map[config.Hardfork]uint32)
@@ -698,7 +651,7 @@ func (p *Policy) getAttributeFeeGeneric(ic *interop.Context, args []stackitem.It
 func (p *Policy) getBlockedAccounts(ic *interop.Context, _ []stackitem.Item) stackitem.Item {
 	cache := ic.DAO.GetROCache(p.ID).(*PolicyCache)
 	cloned := slices.Clone(cache.blockedAccounts)
-	return stackitem.NewInterop(&iterator[util.Uint160]{keys: cloned})
+	return stackitem.NewInterop(&iterator{keys: cloned})
 }
 
 // GetAttributeFeeInternal returns required transaction's attribute fee.
@@ -973,154 +926,12 @@ func (p *Policy) CheckPolicy(d *dao.Simple, tx *transaction.Transaction) error {
 	return nil
 }
 
-// WhitelistedFee checks whether the specified contract method is whitelisted and
-// returns a non-negative execution fee in picoGAS units if so. It always uses
-// native cache, hence cache is expected to be initialized by this moment.
-func (p *Policy) WhitelistedFee(dao *dao.Simple, hash util.Uint160, offset int) int64 {
-	cache := dao.GetROCache(p.ID).(*PolicyCache)
-	i, ok := slices.BinarySearchFunc(cache.whitelistedContracts, whitelistedContract{
-		WhitelistFeeContract: state.WhitelistFeeContract{Hash: hash}, // hash+offset is enough for whitelistedContract.Compare.
-		offset:               uint32(offset),
-	}, whitelistedContract.Compare)
-	if !ok {
-		return -1
-	}
-	return cache.whitelistedContracts[i].Fee * vm.ExecFeeFactorMultiplier
+func (p *Policy) whitelistRemoved(_ *interop.Context, _ []stackitem.Item) stackitem.Item {
+	panic("Contract fee whitelist has been removed.")
 }
 
-// CleanWhitelist removes a contract with the specified hash from the list of
-// whitelisted contracts.
-func (p *Policy) CleanWhitelist(ic *interop.Context, h util.Uint160) error {
-	var (
-		cache = ic.DAO.GetRWCache(p.ID).(*PolicyCache)
-		err   error
-	)
-	cache.whitelistedContracts = slices.DeleteFunc(cache.whitelistedContracts, func(c whitelistedContract) bool {
-		if err != nil {
-			return false
-		}
-		if !c.Hash.Equals(h) {
-			return false
-		}
-		k := makeWhitelistedKey(c.Hash, c.offset)
-		ic.DAO.DeleteStorageItem(p.ID, k)
-		err = ic.AddNotification(p.Hash, "WhitelistFeeChanged", stackitem.NewArray([]stackitem.Item{
-			stackitem.NewByteArray(c.Hash.BytesBE()),
-			stackitem.NewByteArray([]byte(c.Method)),
-			stackitem.NewBigInteger(big.NewInt(int64(c.ArgCnt))),
-			stackitem.Null{},
-		}))
-
-		return err == nil
-	})
-
-	return err
-}
-
-func (p *Policy) removeWhitelistFeeContract(ic *interop.Context, args []stackitem.Item) stackitem.Item {
-	h := toUint160(args[0])
-	method := toString(args[1])
-	argCnt := int(toInt64(args[2]))
-
-	cs, err := ic.GetContract(h)
-	if err != nil {
-		panic(fmt.Errorf("failed to get contract %s: %w", h.StringLE(), err))
-	}
-	md := cs.Manifest.ABI.GetMethod(method, argCnt)
-	if md == nil {
-		panic(fmt.Errorf("method not found: %s/%d", method, argCnt))
-	}
-
-	cache := ic.DAO.GetRWCache(p.ID).(*PolicyCache)
-	k := makeWhitelistedKey(h, uint32(md.Offset))
-	i, ok := slices.BinarySearchFunc(cache.whitelistedContracts, whitelistedContract{
-		WhitelistFeeContract: state.WhitelistFeeContract{Hash: h}, // hash+offset is enough for whitelistedContract.Compare.
-		offset:               uint32(md.Offset),
-	}, whitelistedContract.Compare)
-	if !ok {
-		panic(fmt.Errorf("whitelist for %s/%d not found", h.StringLE(), md.Offset))
-	}
-	ic.DAO.DeleteStorageItem(p.ID, k)
-	cache.whitelistedContracts = slices.Delete(cache.whitelistedContracts, i, i+1)
-
-	err = ic.AddNotification(p.Hash, "WhitelistFeeChanged", stackitem.NewArray([]stackitem.Item{
-		stackitem.NewByteArray(h.BytesBE()),
-		stackitem.NewByteArray([]byte(method)),
-		stackitem.NewBigInteger(big.NewInt(int64(argCnt))),
-		stackitem.Null{},
-	}))
-	if err != nil {
-		panic(err)
-	}
-
-	return stackitem.Null{}
-}
-
-func (p *Policy) setWhitelistFeeContract(ic *interop.Context, args []stackitem.Item) stackitem.Item {
-	h := toUint160(args[0])
-	method := toString(args[1])
-	argCnt := int(toInt64(args[2]))
-	fee := toInt64(args[3])
-	if fee < 0 {
-		panic(fmt.Errorf("fee should be positive, got %d", fee))
-	}
-
-	cs, err := ic.GetContract(h)
-	if err != nil {
-		panic(fmt.Errorf("contract %s not found: %w", h.StringLE(), err))
-	}
-	md := cs.Manifest.ABI.GetMethod(method, argCnt)
-	if md == nil {
-		panic(fmt.Errorf("contract %s: method not found: %s/%d", h.StringLE(), method, argCnt))
-	}
-
-	r := &state.WhitelistFeeContract{
-		Hash:   h,
-		Method: method,
-		ArgCnt: argCnt,
-		Fee:    fee,
-	}
-	err = ic.DAO.PutStorageConvertible(p.ID, makeWhitelistedKey(h, uint32(md.Offset)), r)
-	if err != nil {
-		panic(err)
-	}
-	cache := ic.DAO.GetRWCache(p.ID).(*PolicyCache)
-	c := whitelistedContract{
-		WhitelistFeeContract: *r,
-		offset:               uint32(md.Offset),
-	}
-	i, ok := slices.BinarySearchFunc(cache.whitelistedContracts, c, whitelistedContract.Compare)
-	if ok {
-		cache.whitelistedContracts[i] = c
-	} else {
-		cache.whitelistedContracts = slices.Insert(cache.whitelistedContracts, i, c)
-	}
-
-	err = ic.AddNotification(p.Hash, "WhitelistFeeChanged", stackitem.NewArray([]stackitem.Item{
-		stackitem.NewByteArray(h.BytesBE()),
-		stackitem.NewByteArray([]byte(method)),
-		stackitem.NewBigInteger(big.NewInt(int64(argCnt))),
-		stackitem.NewBigInteger(big.NewInt(fee)),
-	}))
-	if err != nil {
-		panic(err)
-	}
-
-	return stackitem.Null{}
-}
-
-func (p *Policy) getWhitelistFeeContracts(ic *interop.Context, _ []stackitem.Item) stackitem.Item {
-	cache := ic.DAO.GetROCache(p.ID).(*PolicyCache)
-	res := make([]*state.WhitelistFeeContract, len(cache.whitelistedContracts))
-	for i, c := range cache.whitelistedContracts {
-		res[i] = &c.WhitelistFeeContract
-	}
-	return stackitem.NewInterop(&iterator[*state.WhitelistFeeContract]{
-		keys: res,
-		valueBytes: func(r *state.WhitelistFeeContract) int {
-			return util.Uint160Size + len(r.Method)
-		},
-	})
+func (p *Policy) getWhitelistFeeContracts(_ *interop.Context, _ []stackitem.Item) stackitem.Item {
+	return stackitem.NewInterop(&iterator{})
 }
 
 func (p *Policy) recoverFundDeferrable(ic *interop.Context, args []stackitem.Item, popArgsPushRes func(res stackitem.Item)) {
@@ -1273,14 +1084,6 @@ func makeBlockedAccountKey(acc util.Uint160) []byte {
 	return append([]byte{blockedAccountPrefix}, acc.BytesBE()...)
 }
 
-func makeWhitelistedKey(h util.Uint160, offset uint32) []byte {
-	k := make([]byte, 1+util.Uint160Size+4)
-	k[0] = whitelistedFeeContractPrefix
-	copy(k[1:], h.BytesBE())
-	binary.BigEndian.PutUint32(k[1+util.Uint160Size:], uint32(offset))
-	return k
-}
-
 func makeHardforkKey(hf config.Hardfork) []byte {
 	hfStr := hf.String()
 	k := make([]byte, 1+len(hfStr))
@@ -1289,19 +1092,15 @@ func makeHardforkKey(hf config.Hardfork) []byte {
 	return k
 }
 
-// iterator provides an iterator over a slice of T. T must be convertible to
-// [stackitem.Item] via [stackitem.Make].
-type iterator[T any] struct {
-	keys []T
+// iterator provides an iterator over a slice of [util.Uint160].
+type iterator struct {
+	keys []util.Uint160
 	next bool
-	// valueBytes reports ByteArray/Buffer payload bytes charged as deserialized.
-	// If nil, no bytes are counted.
-	valueBytes func(T) int
 }
 
 // Next advances the iterator and returns true if Value can be called at the
 // current position.
-func (i *iterator[T]) Next() bool {
+func (i *iterator) Next() bool {
 	if i.next {
 		i.keys = i.keys[1:]
 	}
@@ -1310,14 +1109,9 @@ func (i *iterator[T]) Next() bool {
 }
 
 // Value returns the current value and payload bytes charged as deserialized.
-func (i *iterator[T]) Value() (stackitem.Item, int) {
+func (i *iterator) Value() (stackitem.Item, int) {
 	if !i.next {
 		panic("iterator index out of range")
 	}
-	v := stackitem.Make(i.keys[0])
-	var numBytes int
-	if i.valueBytes != nil {
-		numBytes = i.valueBytes(i.keys[0])
-	}
-	return v, numBytes
+	return stackitem.Make(i.keys[0]), 0
 }

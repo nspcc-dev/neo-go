@@ -219,7 +219,7 @@ func measureUpdate(t *testing.T, nopNs float64, cs *state.Contract) feebench.Sam
 		method, ok := md.GetMethod("update", 2)
 		require.True(b, ok)
 		ic.VM.LoadNEFMethod(&md.NEF, &md.Manifest, cs.Hash, md.Hash, callflag.All,
-			false, method.MD.Offset, -1, nil, nil, false)
+			false, method.MD.Offset, -1, nil, nil)
 		old := newContract(b, contractParams{})
 		old.UpdateCounter = 0
 		old.Hash = cs.Hash

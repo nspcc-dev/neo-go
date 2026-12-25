@@ -111,6 +111,9 @@ func GetBlockedAccounts() iterator.Iterator {
 
 // SetWhitelistFeeContract represents the `setWhitelistFeeContract` method of Policy native contract.
 // Note that this method is available starting from [config.HFFaun] hardfork.
+//
+// Deprecated: contract fee whitelists have been removed and this method is
+// removed from the Policy ABI starting from [config.HFIara].
 func SetWhitelistFeeContract(hash interop.Hash160, method string, argCnt int, fixedFee int) {
 	neogointernal.CallWithTokenNoRet(Hash, "setWhitelistFeeContract", int(contract.States|contract.AllowNotify),
 		hash, method, argCnt, fixedFee)
@@ -118,6 +121,9 @@ func SetWhitelistFeeContract(hash interop.Hash160, method string, argCnt int, fi
 
 // RemoveWhitelistFeeContract represents the `removeWhitelistFeeContract` method of Policy native contract.
 // Note that this method is available starting from [config.HFFaun] hardfork.
+//
+// Deprecated: contract fee whitelists have been removed and this method is
+// removed from the Policy ABI starting from [config.HFIara].
 func RemoveWhitelistFeeContract(hash interop.Hash160, method string, argCnt int) {
 	neogointernal.CallWithTokenNoRet(Hash, "removeWhitelistFeeContract", int(contract.States|contract.AllowNotify),
 		hash, method, argCnt)
@@ -126,6 +132,9 @@ func RemoveWhitelistFeeContract(hash interop.Hash160, method string, argCnt int)
 // GetWhitelistFeeContracts represents the `getWhitelistFeeContracts` method of Policy native contract.
 // Note that this method is available starting from [config.HFFaun] hardfork. Iterator values can be
 // cast to [WhitelistFeeContract].
+//
+// Deprecated: contract fee whitelists have been removed and this method is
+// removed from the Policy ABI starting from [config.HFIara].
 func GetWhitelistFeeContracts() iterator.Iterator {
 	return neogointernal.CallWithToken(Hash, "getWhitelistFeeContracts", int(contract.ReadStates)).(iterator.Iterator)
 }
