@@ -1478,6 +1478,41 @@ func TestBlockchain_RemoveUntraceable(t *testing.T) {
 	})
 }
 
+func TestBlockchain_GetTestHistoricVMRemoveUntraceableBlocks(t *testing.T) {
+	const mtb = 3
+	bc, acc := chain.NewSingleWithCustomConfig(t, func(c *config.Blockchain) {
+		c.MaxTraceableBlocks = mtb
+		c.GarbageCollectionPeriod = 1
+		c.RemoveUntraceableBlocks = true
+	})
+	e := neotest.NewExecutor(t, bc, acc, acc)
+	checkOldest := func(t *testing.T, h uint32) {
+		_, err := bc.GetTestHistoricVM(trigger.Application, nil, h-1)
+		require.ErrorContains(t, err, fmt.Sprintf("state for height %d is outdated and removed from the storage", h-1))
+		_, err = bc.GetTestHistoricVM(trigger.Application, nil, h)
+		require.NoError(t, err)
+	}
+
+	// Genesis state is available until the chain is higher than MTB.
+	for range mtb {
+		e.AddNewBlock(t)
+		_, err := bc.GetTestHistoricVM(trigger.Application, nil, 1)
+		require.NoError(t, err, bc.BlockHeight())
+	}
+	e.AddNewBlock(t)
+	checkOldest(t, 2)
+
+	// The oldest allowed state must be available after GC as well.
+	e.AddNewBlock(t)
+	sr, err := bc.GetStateModule().GetStateRoot(1)
+	require.NoError(t, err)
+	require.Eventually(t, func() bool {
+		_, err := bc.GetStateModule().GetState(sr.Root, []byte{0xfb, 0xff, 0xff, 0xff, 0x0e}) // NEO committee.
+		return err != nil
+	}, 5*time.Second, 10*time.Millisecond)
+	checkOldest(t, 3)
+}
+
 func TestBlockchain_InvalidNotification(t *testing.T) {
 	bc, acc := chain.NewSingle(t)
 	e := neotest.NewExecutor(t, bc, acc, acc)
