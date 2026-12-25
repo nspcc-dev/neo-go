@@ -1450,6 +1450,28 @@ func TestBlockchain_RemoveUntraceable(t *testing.T) {
 	})
 }
 
+func TestBlockchain_GetTestHistoricVMRemoveUntraceableBlocks(t *testing.T) {
+	const mtb = 3
+	bc, acc := chain.NewSingleWithCustomConfig(t, func(c *config.Blockchain) {
+		c.MaxTraceableBlocks = mtb
+		c.RemoveUntraceableBlocks = true
+	})
+	e := neotest.NewExecutor(t, bc, acc, acc)
+
+	// Genesis state is available until the chain is higher than MTB+1.
+	for range mtb + 1 {
+		e.AddNewBlock(t)
+		_, err := bc.GetTestHistoricVM(trigger.Application, nil, 1)
+		require.NoError(t, err, bc.BlockHeight())
+	}
+
+	e.AddNewBlock(t)
+	_, err := bc.GetTestHistoricVM(trigger.Application, nil, 1)
+	require.ErrorContains(t, err, "state for height 1 is outdated and removed from the storage")
+	_, err = bc.GetTestHistoricVM(trigger.Application, nil, 2)
+	require.NoError(t, err)
+}
+
 func TestBlockchain_InvalidNotification(t *testing.T) {
 	bc, acc := chain.NewSingle(t)
 	e := neotest.NewExecutor(t, bc, acc, acc)

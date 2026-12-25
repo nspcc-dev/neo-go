@@ -3294,7 +3294,8 @@ func (bc *Blockchain) GetTestHistoricVM(t trigger.Type, tx *transaction.Transact
 	}
 	var mode = mpt.ModeAll
 	if bc.config.RemoveUntraceableBlocks {
-		if b.Index < bc.BlockHeight()-bc.GetMaxTraceableBlocks() {
+		h, mtb := bc.BlockHeight(), bc.GetMaxTraceableBlocks()
+		if h > mtb && b.Index < h-mtb {
 			return nil, fmt.Errorf("state for height %d is outdated and removed from the storage", b.Index)
 		}
 		// Omit GC flag to allow accessing old values, it's RO thing.
