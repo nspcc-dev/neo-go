@@ -60,6 +60,21 @@ func TestFromToJSON(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, Make(9007199254740992), itm)
 		})
+		t.Run("Precision 53 Basilisk", func(t *testing.T) {
+			// Since Basilisk the C# node parses the shortest round-trip decimal
+			// representation of the double, not its exact binary value.
+			for js, expected := range map[string]string{
+				"18446744073709551615":                    "18446744073709552000",
+				"123456789012345678901234567890":          "123456789012345680000000000000",
+				"28000000000000000000000":                 "28000000000000000000000",
+				"123456789012345678":                      "123456789012345680",
+				"100000000000000000000000000000000000000": "100000000000000000000000000000000000000",
+			} {
+				itm, err := FromJSON([]byte(js), 1, true)
+				require.NoError(t, err, js)
+				require.Equal(t, expected, itm.Value().(*big.Int).String(), js)
+			}
+		})
 	})
 	t.Run("Bool", func(t *testing.T) {
 		t.Run("True", getTestDecodeFunc(`true`, true))
