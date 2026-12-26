@@ -11,7 +11,10 @@ import (
 )
 
 func newNativeContext(t testing.TB, name string) (*core.Blockchain, *interop.Context, *interop.HFSpecificContractMD) {
-	bc := feebench.NewChain(t)
+	return newNativeContextForChain(t, feebench.NewChain(t), name)
+}
+
+func newNativeContextForChain(t testing.TB, bc *core.Blockchain, name string) (*core.Blockchain, *interop.Context, *interop.HFSpecificContractMD) {
 	ic := feebench.NewContext(t, bc, nil)
 	var md *interop.ContractMD
 	for _, c := range ic.Natives {
@@ -22,5 +25,12 @@ func newNativeContext(t testing.TB, name string) (*core.Blockchain, *interop.Con
 	}
 	require.NotNil(t, md, "native contract %s not found", name)
 	ic.VM.SetGasLimit(-1)
-	return bc, ic, md.HFSpecificContractMD(new(config.HFLatestKnown))
+	var current config.Hardfork
+	for _, hf := range config.Hardforks {
+		if !ic.IsHardforkEnabled(hf) {
+			break
+		}
+		current = hf
+	}
+	return bc, ic, md.HFSpecificContractMD(&current)
 }
