@@ -41,13 +41,16 @@ func TestFromToJSON(t *testing.T) {
 	t.Run("BigInteger", func(t *testing.T) {
 		t.Run("ZeroFloat", getTestDecodeFunc(`12.000`, 12, nil))
 		t.Run("NonZeroFloat", getTestDecodeFunc(`12.01`, nil))
-		t.Run("ExpInteger", getTestDecodeEncodeFunc(`2.8e+22`, false, bigInt))
+		// 2.8e+22 exceeds MaxAllowedInteger, so it can be decoded, but not encoded back.
+		t.Run("ExpInteger", getTestDecodeFunc(`2.8e+22`, bigInt, nil))
 		t.Run("ExpFloat", getTestDecodeEncodeFunc(`1.2345e+3`, false, nil)) // float value, parsing should fail for it.
 		t.Run("Negative", getTestDecodeFunc(`-4`, -4))
 		t.Run("Positive", getTestDecodeFunc(`123`, 123))
 		t.Run("Scientific", getTestDecodeEncodeFunc(`1e3`, false, 1000))
 		t.Run("Scientific 2", getTestDecodeEncodeFunc(`10e3`, false, 10000))
 		t.Run("Scientific 3", getTestDecodeEncodeFunc(`1000e-3`, false, 1))
+		t.Run("MaxAllowedInteger", getTestDecodeEncodeFunc(`9007199254740991`, false, 9007199254740991))
+		t.Run("MinAllowedInteger", getTestDecodeEncodeFunc(`-9007199254740991`, false, -9007199254740991))
 		t.Run("Precision 53", func(t *testing.T) {
 			js := `9007199254740993`
 
@@ -113,6 +116,11 @@ func TestFromToJSON(t *testing.T) {
 		t.Run("AfterArray", getTestDecodeFunc(`[]XX`, nil))
 		t.Run("EncodeBigInteger", func(t *testing.T) {
 			item := NewBigInteger(big.NewInt(MaxAllowedInteger + 1))
+			_, err := ToJSON(item)
+			require.Error(t, err)
+		})
+		t.Run("EncodeBigIntegerNegative", func(t *testing.T) {
+			item := NewBigInteger(big.NewInt(-MaxAllowedInteger - 1))
 			_, err := ToJSON(item)
 			require.Error(t, err)
 		})

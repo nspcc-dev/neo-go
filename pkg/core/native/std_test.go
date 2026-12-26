@@ -140,6 +140,11 @@ func TestStdLibJSON(t *testing.T) {
 			})
 
 			require.Equal(t, stackitem.Make([]byte("42")), actual)
+
+			require.NotPanics(t, func() {
+				actual = s.jsonSerialize(ic, []stackitem.Item{stackitem.Make(9007199254740991)})
+			})
+			require.Equal(t, stackitem.Make([]byte("9007199254740991")), actual)
 		})
 
 		t.Run("Bad", func(t *testing.T) {
@@ -149,6 +154,11 @@ func TestStdLibJSON(t *testing.T) {
 			})
 			require.Panics(t, func() {
 				_ = s.jsonSerialize(ic, []stackitem.Item{arr})
+			})
+
+			// 2^53 is out of the safe integer range and must not be serialized, C# compat.
+			require.Panics(t, func() {
+				_ = s.jsonSerialize(ic, []stackitem.Item{stackitem.NewBigInteger(new(big.Int).Lsh(big.NewInt(1), 53))})
 			})
 		})
 	})
