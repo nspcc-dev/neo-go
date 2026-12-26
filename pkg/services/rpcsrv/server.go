@@ -2560,6 +2560,7 @@ func (s *Server) prepareInvocationContext(t trigger.Type, script []byte, contrac
 	if t == trigger.Verification && b == nil { // don't initialize verification context for contained invocations.
 		err = s.chain.InitVerificationContext(ic, contractScriptHash, &transaction.Witness{InvocationScript: script, VerificationScript: []byte{}})
 		if err != nil {
+			defer ic.Finalize()
 			switch {
 			case errors.Is(err, core.ErrUnknownVerificationContract):
 				return nil, neorpc.WrapErrorWithData(neorpc.ErrUnknownContract, err.Error())
@@ -2627,8 +2628,6 @@ func (s *Server) runScriptInVM(t trigger.Type, script []byte, contractScriptHash
 		}
 		s.sessions[sessionID] = sess
 		s.sessionsLock.Unlock()
-	} else {
-		ic.Finalize()
 	}
 	var diag *result.InvokeDiag
 	tree := ic.VM.GetInvocationTree()
@@ -2638,6 +2637,12 @@ func (s *Server) runScriptInVM(t trigger.Type, script []byte, contractScriptHash
 			Changes:     storage.BatchToOperations(ic.DAO.GetBatch()),
 		}
 	}
+
+	// ic.DAO.GetBatch call above requires opened DB view, so ic still should be functioning by that moment.
+	if sess == nil {
+		ic.Finalize()
+	}
+
 	notifications := ic.Notifications
 	if notifications == nil {
 		notifications = make([]state.NotificationEvent, 0)
