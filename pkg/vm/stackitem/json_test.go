@@ -80,6 +80,20 @@ func TestFromToJSON(t *testing.T) {
 			_, err = FromJSON([]byte(js), 3, true)
 			require.ErrorIs(t, err, errTooBigElements)
 		})
+		t.Run("Comments", func(t *testing.T) {
+			for js, expected := range map[string]Item{
+				`/*c*/[1]`:         NewArray([]Item{NewBigInteger(big.NewInt(1))}),
+				`[1,/*a*/2]`:       NewArray([]Item{NewBigInteger(big.NewInt(1)), NewBigInteger(big.NewInt(2))}),
+				`[1/*a*/,2]`:       NewArray([]Item{NewBigInteger(big.NewInt(1)), NewBigInteger(big.NewInt(2))}),
+				"[1]//x\n":         NewArray([]Item{NewBigInteger(big.NewInt(1))}),
+				`[/*a*/1]`:         NewArray([]Item{NewBigInteger(big.NewInt(1))}),
+				`["//x",/*c*/"a"]`: NewArray([]Item{NewByteArray([]byte("//x")), NewByteArray([]byte("a"))}),
+			} {
+				actual, err := FromJSON([]byte(js), 20, true)
+				require.NoError(t, err, js)
+				require.Equal(t, expected, actual, js)
+			}
+		})
 	})
 	t.Run("Map", func(t *testing.T) {
 		small := NewMap()
@@ -110,6 +124,8 @@ func TestFromToJSON(t *testing.T) {
 		t.Run("InvalidMap", getTestDecodeFunc(`{]`, nil))
 		t.Run("InvalidMapValue", getTestDecodeFunc(`{"a":{]}`, nil))
 		t.Run("DuplicateMapKeys", getTestDecodeFunc(`{"a":1,"a":2}`, nil))
+		t.Run("CommentBetweenPropertyNameAndColon", getTestDecodeFunc(`{"a"/*c*/:1}`, nil))
+		t.Run("UnterminatedComment", getTestDecodeFunc(`[1/*x`, nil))
 		t.Run("AfterArray", getTestDecodeFunc(`[]XX`, nil))
 		t.Run("EncodeBigInteger", func(t *testing.T) {
 			item := NewBigInteger(big.NewInt(MaxAllowedInteger + 1))
