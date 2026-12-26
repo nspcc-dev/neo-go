@@ -37,6 +37,17 @@ func ECDSASecp256r1CheckMultisig(ic *interop.Context) error {
 	} else if err := ic.VM.AddPicoGas(ic.BaseExecFee() * fee.ECDSAVerifyPreHuyao * int64(len(pkeys))); err != nil {
 		return err
 	}
+	var decodedKeys keys.PublicKeys
+	if ic.IsHardforkEnabled(config.HFIara) {
+		decodedKeys = make(keys.PublicKeys, len(pkeys))
+		for i, k := range pkeys {
+			pk, err := keys.NewPublicKeyFromBytes(k, elliptic.P256())
+			if err != nil {
+				return fmt.Errorf("wrong public key #%d: %w", i, err)
+			}
+			decodedKeys[i] = pk
+		}
+	}
 	if ic.IsHardforkEnabled(config.HFGorgon) {
 		for i, s := range sigs {
 			if len(s) != keys.SignatureLen {
@@ -44,7 +55,13 @@ func ECDSASecp256r1CheckMultisig(ic *interop.Context) error {
 			}
 		}
 	}
-	sigok := vm.CheckMultisigPar(elliptic.P256(), hash.NetSha256(ic.Network, ic.Container).BytesBE(), pkeys, sigs)
+	var sigok bool
+	h := hash.NetSha256(ic.Network, ic.Container).BytesBE()
+	if decodedKeys != nil {
+		sigok = vm.CheckMultisigParKeys(h, decodedKeys, sigs)
+	} else {
+		sigok = vm.CheckMultisigPar(elliptic.P256(), h, pkeys, sigs)
+	}
 	ic.VM.Estack().PushItem(stackitem.Bool(sigok))
 	return nil
 }
