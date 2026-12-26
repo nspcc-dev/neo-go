@@ -136,7 +136,6 @@ func TestRequestDecode(t *testing.T) {
 		require.Nil(t, r.In)
 		require.Len(t, r.Batch, 7)
 		for i := range 6 {
-			require.Equal(t, neorpc.JSONRPCVersion, r.Batch[i].JSONRPC)
 			require.Nil(t, r.Batch[i].RawID)
 			require.NotNil(t, r.Batch[i].Err)
 			require.Equal(t, int64(neorpc.InvalidRequestCode), r.Batch[i].Err.Code)
@@ -144,6 +143,13 @@ func TestRequestDecode(t *testing.T) {
 		require.Nil(t, r.Batch[6].Err)
 		require.Equal(t, "getblockcount", r.Batch[6].Method)
 		require.Equal(t, json.RawMessage("7"), r.Batch[6].RawID)
+	})
+
+	t.Run("batch item without version", func(t *testing.T) {
+		r := NewRequest()
+		require.Nil(t, r.DecodeData(readCloser{strings.NewReader(`[{"method":"getblockcount","id":1}]`)}))
+		require.Len(t, r.Batch, 1)
+		require.Empty(t, r.Batch[0].JSONRPC)
 	})
 
 	malformedCases := []struct {

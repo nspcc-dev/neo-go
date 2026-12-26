@@ -668,7 +668,7 @@ func (s *Server) handleIn(req *params.In, sub *subscriber) abstract {
 		return s.packResponse(req, nil, req.Err)
 	}
 	if req.JSONRPC != neorpc.JSONRPCVersion {
-		return s.packResponse(req, nil, neorpc.NewInvalidParamsError(fmt.Sprintf("problem parsing JSON: invalid version, expected 2.0 got '%s'", req.JSONRPC)))
+		return s.packResponse(req, nil, neorpc.NewInvalidRequestError(fmt.Sprintf("problem parsing JSON: invalid version, expected 2.0 got '%s'", req.JSONRPC)))
 	}
 
 	reqParams := params.Params(req.RawParams)
@@ -3291,7 +3291,7 @@ func (s *Server) blockHeightFromParam(param *params.Param) (uint32, *neorpc.Erro
 func (s *Server) packResponse(r *params.In, result any, respErr *neorpc.Error) abstract {
 	resp := abstract{
 		Header: neorpc.Header{
-			JSONRPC: r.JSONRPC,
+			JSONRPC: neorpc.JSONRPCVersion,
 			ID:      r.RawID,
 		},
 	}

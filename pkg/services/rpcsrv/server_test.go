@@ -2851,6 +2851,32 @@ func testRPCProtocol(t *testing.T, doRPCCall func(string, string, *testing.T) []
 			})
 		}
 
+		for name, version := range map[string]string{
+			"missing": ``,
+			"1.0":     `"jsonrpc":"1.0",`,
+			"empty":   `"jsonrpc":"",`,
+		} {
+			t.Run("invalid version/"+name, func(t *testing.T) {
+				req := fmt.Sprintf(`{%s"method":"getblockcount","params":[],"id":1}`, version)
+				check := func(t *testing.T, resp neorpc.Response) {
+					require.Equal(t, neorpc.JSONRPCVersion, resp.JSONRPC)
+					require.Equal(t, json.RawMessage("1"), resp.ID)
+					require.Nil(t, resp.Result)
+					require.NotNil(t, resp.Error)
+					require.Equal(t, int64(neorpc.InvalidRequestCode), resp.Error.Code)
+				}
+
+				var resp neorpc.Response
+				require.NoError(t, json.Unmarshal(doRPCCall(req, httpSrv.URL, t), &resp))
+				check(t, resp)
+
+				var batch []neorpc.Response
+				require.NoError(t, json.Unmarshal(doRPCCall("["+req+"]", httpSrv.URL, t), &batch))
+				require.Len(t, batch, 1)
+				check(t, batch[0])
+			})
+		}
+
 		invalidBatchCases := []struct {
 			name  string
 			req   string

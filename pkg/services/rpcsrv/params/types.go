@@ -77,7 +77,7 @@ func (r *Request) UnmarshalJSON(data []byte) error {
 		if len(batch) >= maxBatchSize {
 			return fmt.Errorf("%w: the number of requests in batch shouldn't exceed %d", ErrInvalidRequest, maxBatchSize)
 		}
-		in = NewIn()
+		in = &In{}
 		decodeErr := decoder.Decode(in)
 		if decodeErr != nil {
 			in.Err = neorpc.NewInvalidRequestError(decodeErr.Error())
