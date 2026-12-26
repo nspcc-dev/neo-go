@@ -9,6 +9,8 @@ import (
 	gio "io"
 	"math/big"
 	"strconv"
+	"unicode/utf16"
+	"unicode/utf8"
 )
 
 // decoder is a wrapper around json.Decoder helping to mimic C# json decoder behavior.
@@ -188,6 +190,9 @@ func itemToJSONString(it Item) ([]byte, error) {
 //	array -> Array
 //	map -> Map, keys are UTF-8
 func FromJSON(data []byte, maxCount int, bestIntPrecision bool) (Item, error) {
+	if err := validateJSONText(data); err != nil {
+		return nil, err
+	}
 	d := decoder{
 		Decoder:          *json.NewDecoder(bytes.NewReader(data)),
 		count:            maxCount,
@@ -203,6 +208,68 @@ func FromJSON(data []byte, maxCount int, bestIntPrecision bool) (Item, error) {
 		return nil, fmt.Errorf("%w: unexpected items", ErrInvalidValue)
 	}
 	return item, nil
+}
+
+// validateJSONText mirrors the C# JSON reader used by the reference node: it
+// rejects invalid UTF-8 text and unpaired UTF-16 surrogate escapes, while
+// encoding/json silently replaces both with Unicode replacement characters.
+func validateJSONText(data []byte) error {
+	if !utf8.Valid(data) {
+		return fmt.Errorf("%w: invalid UTF-8 text", ErrInvalidValue)
+	}
+	inString := false
+	for i := 0; i < len(data); i++ {
+		if !inString {
+			inString = data[i] == '"'
+			continue
+		}
+		switch data[i] {
+		case '"':
+			inString = false
+		case '\\':
+			i++
+			// Truncated escapes are reported by the decoder itself.
+			if i+4 >= len(data) || data[i] != 'u' {
+				continue
+			}
+			r, ok := parseUnicodeEscape(data[i+1:])
+			if !ok {
+				continue
+			}
+			if utf16.IsSurrogate(r) {
+				i += 6
+				// A surrogate must immediately be followed by an escaped surrogate of the opposite kind.
+				if i+4 >= len(data) || data[i-1] != '\\' || data[i] != 'u' {
+					return fmt.Errorf("%w: unpaired UTF-16 surrogate", ErrInvalidValue)
+				}
+				r2, ok := parseUnicodeEscape(data[i+1:])
+				if !ok || r >= 0xDC00 || r2 < 0xDC00 {
+					return fmt.Errorf("%w: unpaired UTF-16 surrogate", ErrInvalidValue)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// parseUnicodeEscape decodes the four hex digits following a `\u` escape.
+func parseUnicodeEscape(hex []byte) (rune, bool) {
+	var r rune
+	for _, c := range hex[:4] {
+		var d rune
+		switch {
+		case '0' <= c && c <= '9':
+			d = rune(c - '0')
+		case 'a' <= c && c <= 'f':
+			d = rune(c-'a') + 10
+		case 'A' <= c && c <= 'F':
+			d = rune(c-'A') + 10
+		default:
+			return 0, false
+		}
+		r = r<<4 | d
+	}
+	return r, true
 }
 
 func (d *decoder) decode() (Item, error) {
