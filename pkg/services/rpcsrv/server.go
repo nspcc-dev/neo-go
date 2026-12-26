@@ -603,17 +603,34 @@ func (s *Server) RegisterLocal(ctx context.Context, events chan<- neorpc.Notific
 	}
 }
 
+// handleRequest processes the given request or batch and returns the result to be
+// sent to the client. It returns nil if there is nothing to send, which is the
+// case for JSON-RPC notifications and batches consisting of them.
 func (s *Server) handleRequest(req *params.Request, sub *subscriber) abstractResult {
+	logError := func(jsonErr *neorpc.Error) { s.logRequestError(req, jsonErr) }
 	if req.In != nil {
 		req.In.Method = escapeForLog(req.In.Method) // No valid method name will be changed by it.
-		return s.handleIn(req.In, sub)
+		resp := s.handleIn(req.In, sub)
+		if req.In.IsNotification() {
+			resp.RunForErrors(logError)
+			return nil
+		}
+		return resp
 	}
-	resp := make(abstractBatch, len(req.Batch))
-	for i, in := range req.Batch {
+	batch := make(abstractBatch, 0, len(req.Batch))
+	for _, in := range req.Batch {
 		in.Method = escapeForLog(in.Method) // No valid method name will be changed by it.
-		resp[i] = s.handleIn(&in, sub)
+		resp := s.handleIn(&in, sub)
+		if in.IsNotification() {
+			resp.RunForErrors(logError)
+			continue
+		}
+		batch = append(batch, resp)
 	}
-	return resp
+	if len(batch) == 0 {
+		return nil
+	}
+	return batch
 }
 
 // handleInternal is an experimental interface to handle client requests directly.
@@ -792,6 +809,9 @@ requestloop:
 			}
 		} else {
 			res = s.handleRequest(req, subscr)
+			if res == nil {
+				continue
+			}
 		}
 		res.RunForErrors(func(jsonErr *neorpc.Error) {
 			s.logRequestError(req, jsonErr)
@@ -3339,14 +3359,17 @@ func setCORSOriginHeaders(h http.Header) {
 }
 
 func (s *Server) writeHTTPServerResponse(r *params.Request, w http.ResponseWriter, resp abstractResult) {
+	if s.config.EnableCORSWorkaround {
+		setCORSOriginHeaders(w.Header())
+	}
+	if resp == nil {
+		return
+	}
 	// Errors can happen in many places and we can only catch ALL of them here.
 	resp.RunForErrors(func(jsonErr *neorpc.Error) {
 		s.logRequestError(r, jsonErr)
 	})
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	if s.config.EnableCORSWorkaround {
-		setCORSOriginHeaders(w.Header())
-	}
 
 	encoder := json.NewEncoder(w)
 	err := encoder.Encode(resp)

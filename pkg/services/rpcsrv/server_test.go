@@ -4673,6 +4673,70 @@ func TestFailedPreconditionShutdown(t *testing.T) {
 	require.Eventually(t, stopped.Load, 5*time.Second, 100*time.Millisecond, "Shutdown should return")
 }
 
+func TestRequestsWithoutID(t *testing.T) {
+	chain, rpcSrv, httpSrv := initClearServerWithInMemoryChain(t)
+	ws, wsMsgs := initWSClient(t, httpSrv, rpcSrv)
+
+	const (
+		notification = `{"jsonrpc":"2.0","method":"getblockcount","params":[]}`
+		failing      = `{"jsonrpc":"2.0","method":"unknown","params":[]}`
+		request      = `{"jsonrpc":"2.0","method":"getblockcount","params":[],"id":7}`
+	)
+	blockCount := chain.BlockHeight() + 1
+	response := fmt.Sprintf(`{"id":7,"jsonrpc":"2.0","result":%d}`, blockCount)
+	nullIDResponse := fmt.Sprintf(`{"id":null,"jsonrpc":"2.0","result":%d}`, blockCount)
+	testCases := []struct {
+		name     string
+		req      string
+		expected string // empty if there must be no response
+	}{
+		{name: "single", req: notification},
+		{name: "single failing", req: failing},
+		{name: "batch", req: `[` + notification + `,` + failing + `]`},
+		{name: "mixed batch", req: `[` + notification + `,` + request + `,` + failing + `]`, expected: `[` + response + `]`},
+		{name: "null ID", req: `{"jsonrpc":"2.0","method":"getblockcount","params":[],"id":null}`, expected: nullIDResponse},
+		{
+			name:     "invalid version",
+			req:      `{"jsonrpc":"1.0","method":"getblockcount","params":[]}`,
+			expected: `{"id":null,"jsonrpc":"2.0","error":{"code":-32600,"message":"Invalid request","data":"problem parsing JSON: invalid version, expected 2.0 got '1.0'"}}`,
+		},
+		{
+			name:     "no method",
+			req:      `[{"jsonrpc":"2.0","params":[]}]`,
+			expected: `[{"id":null,"jsonrpc":"2.0","error":{"code":-32600,"message":"Invalid request","data":"empty method"}}]`,
+		},
+	}
+	for _, tc := range testCases {
+		t.Run("http/"+tc.name, func(t *testing.T) {
+			resp, err := http.Post(httpSrv.URL, "application/json", strings.NewReader(tc.req))
+			require.NoError(t, err)
+			defer resp.Body.Close()
+			body, err := gio.ReadAll(resp.Body)
+			require.NoError(t, err)
+			require.Equal(t, http.StatusOK, resp.StatusCode)
+			if len(tc.expected) == 0 {
+				require.Empty(t, body)
+				return
+			}
+			require.JSONEq(t, tc.expected, string(body))
+		})
+		t.Run("websocket/"+tc.name, func(t *testing.T) {
+			require.NoError(t, ws.WriteMessage(websocket.TextMessage, []byte(tc.req)))
+			if len(tc.expected) != 0 {
+				require.JSONEq(t, tc.expected, string(<-wsMsgs))
+			}
+			// The next message must be the response to the next request.
+			require.NoError(t, ws.WriteMessage(websocket.TextMessage, []byte(request)))
+			require.JSONEq(t, response, string(<-wsMsgs))
+		})
+	}
+
+	t.Run("method is executed", func(t *testing.T) {
+		require.NoError(t, ws.WriteMessage(websocket.TextMessage, []byte(`{"jsonrpc":"2.0","method":"subscribe","params":["block_added"]}`)))
+		require.Equal(t, "1", callSubscribe(t, ws, wsMsgs, `["block_added"]`)) // "0" is taken by the previous call.
+	})
+}
+
 func TestTrailingData(t *testing.T) {
 	_, _, httpSrv := initClearServerWithInMemoryChain(t)
 
@@ -4685,7 +4749,7 @@ func TestErrorResponseContentType(t *testing.T) {
 
 	const (
 		expectedContentType = "application/json; charset=utf-8"
-		req                 = `{"jsonrpc":"2.0", "method":"unknown","params":[]}`
+		req                 = `{"jsonrpc":"2.0", "method":"unknown","params":[],"id":1}`
 	)
 
 	cl := http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{MaxIdleConns: 50, MaxIdleConnsPerHost: 50, IdleConnTimeout: 5 * time.Second,

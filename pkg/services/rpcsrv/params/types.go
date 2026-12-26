@@ -38,6 +38,13 @@ type In struct {
 	Err *neorpc.Error `json:"-"`
 }
 
+// IsNotification returns true if In is a valid request without an ID. Such
+// requests must not be answered, see
+// https://www.jsonrpc.org/specification#notification.
+func (in *In) IsNotification() bool {
+	return in.Err == nil && in.JSONRPC == neorpc.JSONRPCVersion && len(in.Method) != 0 && in.RawID == nil
+}
+
 // Batch represents a standard JSON-RPC 2.0
 // batch: https://www.jsonrpc.org/specification#batch.
 type Batch []In
