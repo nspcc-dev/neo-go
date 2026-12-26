@@ -98,9 +98,13 @@ func (r *Request) DecodeData(data io.ReadCloser) *neorpc.Error {
 	defer data.Close()
 
 	rawData := json.RawMessage{}
-	err := json.NewDecoder(data).Decode(&rawData)
+	decoder := json.NewDecoder(data)
+	err := decoder.Decode(&rawData)
 	if err != nil {
 		return neorpc.NewParseError(fmt.Sprintf("error parsing JSON payload: %s", err))
+	}
+	if _, err = decoder.Token(); !errors.Is(err, io.EOF) {
+		return neorpc.NewParseError("error parsing JSON payload: unexpected data after the request")
 	}
 
 	if err = r.UnmarshalJSON(rawData); err != nil {

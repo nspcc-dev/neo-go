@@ -64,9 +64,9 @@ func TestRequestDecode(t *testing.T) {
 		require.Nil(t, r.In.Err)
 	})
 
-	t.Run("valid single with trailing token via DecodeData", func(t *testing.T) {
+	t.Run("valid single with trailing whitespace", func(t *testing.T) {
 		r := NewRequest()
-		err := r.DecodeData(readCloser{strings.NewReader(`{"jsonrpc":"2.0","method":"getblockcount","params":[],"id":1}"`)})
+		err := r.DecodeData(readCloser{strings.NewReader(`{"jsonrpc":"2.0","method":"getblockcount","params":[],"id":1}` + " \t\r\n")})
 		require.Nil(t, err)
 		require.NotNil(t, r.In)
 		require.Equal(t, "getblockcount", r.In.Method)
@@ -157,6 +157,11 @@ func TestRequestDecode(t *testing.T) {
 		{name: "unclosed array", data: `[1, 2`},
 		{name: "trailing comma in array", data: `[1,]`},
 		{name: "invalid literal", data: `tru`},
+		{name: "trailing text", data: `{"jsonrpc":"2.0","method":"getblockcount","params":[],"id":1} trailing`},
+		{name: "trailing quote", data: `{"jsonrpc":"2.0","method":"getblockcount","params":[],"id":1}"`},
+		{name: "trailing brace", data: `{"jsonrpc":"2.0","method":"getblockcount","params":[],"id":1}}`},
+		{name: "second request", data: `{"jsonrpc":"2.0","method":"getblockcount","id":1}{"jsonrpc":"2.0","method":"getversion","id":2}`},
+		{name: "trailing text after batch", data: `[{"jsonrpc":"2.0","method":"getblockcount","id":1}] trailing`},
 	}
 	for _, tc := range malformedCases {
 		t.Run("malformed/"+tc.name, func(t *testing.T) {

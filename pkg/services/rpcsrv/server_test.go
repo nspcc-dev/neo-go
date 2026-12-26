@@ -3124,7 +3124,7 @@ func testRPCProtocol(t *testing.T, doRPCCall func(string, string, *testing.T) []
 	t.Run("getrawtransaction", func(t *testing.T) {
 		block, _ := chain.GetBlock(chain.GetHeaderHash(1))
 		tx := block.Transactions[0]
-		rpc := fmt.Sprintf(`{"jsonrpc": "2.0", "id": 1, "method": "getrawtransaction", "params": ["%s"]}"`, tx.Hash().StringLE())
+		rpc := fmt.Sprintf(`{"jsonrpc": "2.0", "id": 1, "method": "getrawtransaction", "params": ["%s"]}`, tx.Hash().StringLE())
 		body := doRPCCall(rpc, httpSrv.URL, t)
 		result := checkErrGetResult(t, body, false, 0)
 		var res string
@@ -3139,7 +3139,7 @@ func testRPCProtocol(t *testing.T, doRPCCall func(string, string, *testing.T) []
 	t.Run("getrawtransaction 2 arguments", func(t *testing.T) {
 		block, _ := chain.GetBlock(chain.GetHeaderHash(1))
 		tx := block.Transactions[0]
-		rpc := fmt.Sprintf(`{"jsonrpc": "2.0", "id": 1, "method": "getrawtransaction", "params": ["%s", 0]}"`, tx.Hash().StringLE())
+		rpc := fmt.Sprintf(`{"jsonrpc": "2.0", "id": 1, "method": "getrawtransaction", "params": ["%s", 0]}`, tx.Hash().StringLE())
 		body := doRPCCall(rpc, httpSrv.URL, t)
 		result := checkErrGetResult(t, body, false, 0)
 		var res string
@@ -3155,7 +3155,7 @@ func testRPCProtocol(t *testing.T, doRPCCall func(string, string, *testing.T) []
 		block, _ := chain.GetBlock(chain.GetHeaderHash(1))
 		TXHash := block.Transactions[0].Hash()
 		_ = block.Transactions[0].Size()
-		rpc := fmt.Sprintf(`{"jsonrpc": "2.0", "id": 1, "method": "getrawtransaction", "params": ["%s", 1]}"`, TXHash.StringLE())
+		rpc := fmt.Sprintf(`{"jsonrpc": "2.0", "id": 1, "method": "getrawtransaction", "params": ["%s", 1]}`, TXHash.StringLE())
 		body := doRPCCall(rpc, httpSrv.URL, t)
 		txOut := checkErrGetResult(t, body, false, 0)
 		actual := result.TransactionOutputRaw{Transaction: transaction.Transaction{}}
@@ -3311,7 +3311,7 @@ func testRPCProtocol(t *testing.T, doRPCCall func(string, string, *testing.T) []
 	})
 
 	prepareIteratorSession := func(t *testing.T) (uuid.UUID, uuid.UUID) {
-		rpc := fmt.Sprintf(`{"jsonrpc": "2.0", "id": 1, "method": "invokefunction", "params": ["%s", "iterateOverValues"]}"`, storageContractHash)
+		rpc := fmt.Sprintf(`{"jsonrpc": "2.0", "id": 1, "method": "invokefunction", "params": ["%s", "iterateOverValues"]}`, storageContractHash)
 		body := doRPCCall(rpc, httpSrv.URL, t)
 		resp := checkErrGetResult(t, body, false, 0)
 		res := new(result.Invoke)
@@ -3330,13 +3330,13 @@ func testRPCProtocol(t *testing.T, doRPCCall func(string, string, *testing.T) []
 			_, _, httpSrv2 := initClearServerWithCustomConfig(t, func(c *config.Config) {
 				c.ApplicationConfiguration.RPC.SessionEnabled = false
 			})
-			body := doRPCCall(`{"jsonrpc": "2.0", "id": 1, "method": "traverseiterator", "params": []}"`, httpSrv2.URL, t)
+			body := doRPCCall(`{"jsonrpc": "2.0", "id": 1, "method": "traverseiterator", "params": []}`, httpSrv2.URL, t)
 			checkErrGetResult(t, body, true, neorpc.ErrSessionsDisabledCode)
 		})
 		t.Run("good", func(t *testing.T) {
 			sID, iID := prepareIteratorSession(t)
 			expectedCount := 99
-			rpc := fmt.Sprintf(`{"jsonrpc": "2.0", "id": 1, "method": "traverseiterator", "params": ["%s", "%s", %d]}"`, sID.String(), iID.String(), expectedCount)
+			rpc := fmt.Sprintf(`{"jsonrpc": "2.0", "id": 1, "method": "traverseiterator", "params": ["%s", "%s", %d]}`, sID.String(), iID.String(), expectedCount)
 			body := doRPCCall(rpc, httpSrv.URL, t)
 			resp := checkErrGetResult(t, body, false, 0)
 			res := new([]json.RawMessage)
@@ -3345,43 +3345,43 @@ func testRPCProtocol(t *testing.T, doRPCCall func(string, string, *testing.T) []
 		})
 		t.Run("invalid session id", func(t *testing.T) {
 			_, iID := prepareIteratorSession(t)
-			rpc := fmt.Sprintf(`{"jsonrpc": "2.0", "id": 1, "method": "traverseiterator", "params": ["not-a-uuid", "%s", %d]}"`, iID.String(), 1)
+			rpc := fmt.Sprintf(`{"jsonrpc": "2.0", "id": 1, "method": "traverseiterator", "params": ["not-a-uuid", "%s", %d]}`, iID.String(), 1)
 			body := doRPCCall(rpc, httpSrv.URL, t)
 			checkErrGetResult(t, body, true, neorpc.InvalidParamsCode, "invalid session ID: not a valid UUID")
 		})
 		t.Run("invalid iterator id", func(t *testing.T) {
 			sID, _ := prepareIteratorSession(t)
-			rpc := fmt.Sprintf(`{"jsonrpc": "2.0", "id": 1, "method": "traverseiterator", "params": ["%s", "not-a-uuid", %d]}"`, sID.String(), 1)
+			rpc := fmt.Sprintf(`{"jsonrpc": "2.0", "id": 1, "method": "traverseiterator", "params": ["%s", "not-a-uuid", %d]}`, sID.String(), 1)
 			body := doRPCCall(rpc, httpSrv.URL, t)
 			checkErrGetResult(t, body, true, neorpc.InvalidParamsCode, "invalid iterator ID: not a valid UUID")
 		})
 		t.Run("invalid items count", func(t *testing.T) {
 			sID, iID := prepareIteratorSession(t)
-			rpc := fmt.Sprintf(`{"jsonrpc": "2.0", "id": 1, "method": "traverseiterator", "params": ["%s", "%s"]}"`, sID.String(), iID.String())
+			rpc := fmt.Sprintf(`{"jsonrpc": "2.0", "id": 1, "method": "traverseiterator", "params": ["%s", "%s"]}`, sID.String(), iID.String())
 			body := doRPCCall(rpc, httpSrv.URL, t)
 			checkErrGetResult(t, body, true, neorpc.InvalidParamsCode, "invalid iterator items count")
 		})
 		t.Run("items count is not an int32", func(t *testing.T) {
 			sID, iID := prepareIteratorSession(t)
-			rpc := fmt.Sprintf(`{"jsonrpc": "2.0", "id": 1, "method": "traverseiterator", "params": ["%s", "%s", %d]}"`, sID.String(), iID.String(), math.MaxInt32+1)
+			rpc := fmt.Sprintf(`{"jsonrpc": "2.0", "id": 1, "method": "traverseiterator", "params": ["%s", "%s", %d]}`, sID.String(), iID.String(), math.MaxInt32+1)
 			body := doRPCCall(rpc, httpSrv.URL, t)
 			checkErrGetResult(t, body, true, neorpc.InvalidParamsCode, "invalid iterator items count: not an int32")
 		})
 		t.Run("count is out of range", func(t *testing.T) {
 			sID, iID := prepareIteratorSession(t)
-			rpc := fmt.Sprintf(`{"jsonrpc": "2.0", "id": 1, "method": "traverseiterator", "params": ["%s", "%s", %d]}"`, sID.String(), iID.String(), config.DefaultMaxIteratorResultItems+1)
+			rpc := fmt.Sprintf(`{"jsonrpc": "2.0", "id": 1, "method": "traverseiterator", "params": ["%s", "%s", %d]}`, sID.String(), iID.String(), config.DefaultMaxIteratorResultItems+1)
 			body := doRPCCall(rpc, httpSrv.URL, t)
 			checkErrGetResult(t, body, true, neorpc.InvalidParamsCode, fmt.Sprintf("iterator items count (%d) is out of range (%d at max)", config.DefaultMaxIteratorResultItems+1, config.DefaultMaxIteratorResultItems))
 		})
 		t.Run("unknown session", func(t *testing.T) {
 			_, iID := prepareIteratorSession(t)
-			rpc := fmt.Sprintf(`{"jsonrpc": "2.0", "id": 1, "method": "traverseiterator", "params": ["%s", "%s", %d]}"`, uuid.NewString(), iID.String(), 1)
+			rpc := fmt.Sprintf(`{"jsonrpc": "2.0", "id": 1, "method": "traverseiterator", "params": ["%s", "%s", %d]}`, uuid.NewString(), iID.String(), 1)
 			body := doRPCCall(rpc, httpSrv.URL, t)
 			checkErrGetResult(t, body, true, neorpc.ErrUnknownSessionCode)
 		})
 		t.Run("unknown iterator", func(t *testing.T) {
 			sID, _ := prepareIteratorSession(t)
-			rpc := fmt.Sprintf(`{"jsonrpc": "2.0", "id": 1, "method": "traverseiterator", "params": ["%s", "%s", %d]}"`, sID.String(), uuid.NewString(), 1)
+			rpc := fmt.Sprintf(`{"jsonrpc": "2.0", "id": 1, "method": "traverseiterator", "params": ["%s", "%s", %d]}`, sID.String(), uuid.NewString(), 1)
 			body := doRPCCall(rpc, httpSrv.URL, t)
 			checkErrGetResult(t, body, true, neorpc.ErrUnknownIteratorCode)
 		})
@@ -3393,7 +3393,7 @@ func testRPCProtocol(t *testing.T, doRPCCall func(string, string, *testing.T) []
 			for _, b := range getTestBlocks(t) {
 				require.NoError(t, chain2.AddBlock(b))
 			}
-			rpc := fmt.Sprintf(`{"jsonrpc": "2.0", "id": 1, "method": "invokefunction", "params": ["%s", "iterateOverValues"]}"`, storageContractHash)
+			rpc := fmt.Sprintf(`{"jsonrpc": "2.0", "id": 1, "method": "invokefunction", "params": ["%s", "iterateOverValues"]}`, storageContractHash)
 			body := doRPCCall(rpc, httpSrv2.URL, t)
 			resp := checkErrGetResult(t, body, false, 0)
 			res := new(result.Invoke)
@@ -3407,7 +3407,7 @@ func testRPCProtocol(t *testing.T, doRPCCall func(string, string, *testing.T) []
 			require.NotEmpty(t, iterator.ID)
 
 			expectedCount := 0
-			rpc = fmt.Sprintf(`{"jsonrpc": "2.0", "id": 1, "method": "traverseiterator", "params": ["%s", "%s", %d]}"`, res.Session.String(), iterator.ID.String(), expectedCount)
+			rpc = fmt.Sprintf(`{"jsonrpc": "2.0", "id": 1, "method": "traverseiterator", "params": ["%s", "%s", %d]}`, res.Session.String(), iterator.ID.String(), expectedCount)
 			body = doRPCCall(rpc, httpSrv2.URL, t)
 			resp = checkErrGetResult(t, body, false, 0)
 			resResp := new([]json.RawMessage)
@@ -3416,7 +3416,7 @@ func testRPCProtocol(t *testing.T, doRPCCall func(string, string, *testing.T) []
 		})
 	})
 	t.Run("terminatesession", func(t *testing.T) {
-		rpc := `{"jsonrpc": "2.0", "id": 1, "method": "terminatesession", "params": ["%s"]}"`
+		rpc := `{"jsonrpc": "2.0", "id": 1, "method": "terminatesession", "params": ["%s"]}`
 		t.Run("sessions disabled", func(t *testing.T) {
 			_, _, httpSrv2 := initClearServerWithCustomConfig(t, func(c *config.Config) {
 				c.ApplicationConfiguration.RPC.SessionEnabled = false
@@ -3449,19 +3449,19 @@ func testRPCProtocol(t *testing.T, doRPCCall func(string, string, *testing.T) []
 	})
 	t.Run("calculatenetworkfee", func(t *testing.T) {
 		t.Run("no parameters", func(t *testing.T) {
-			body := doRPCCall(`{"jsonrpc": "2.0", "id": 1, "method": "calculatenetworkfee", "params": []}"`, httpSrv.URL, t)
+			body := doRPCCall(`{"jsonrpc": "2.0", "id": 1, "method": "calculatenetworkfee", "params": []}`, httpSrv.URL, t)
 			_ = checkErrGetResult(t, body, true, neorpc.InvalidParamsCode, "Invalid params")
 		})
 		t.Run("non-base64 parameter", func(t *testing.T) {
-			body := doRPCCall(`{"jsonrpc": "2.0", "id": 1, "method": "calculatenetworkfee", "params": ["noatbase64"]}"`, httpSrv.URL, t)
+			body := doRPCCall(`{"jsonrpc": "2.0", "id": 1, "method": "calculatenetworkfee", "params": ["noatbase64"]}`, httpSrv.URL, t)
 			_ = checkErrGetResult(t, body, true, neorpc.InvalidParamsCode, "Invalid params")
 		})
 		t.Run("non-transaction parameter", func(t *testing.T) {
-			body := doRPCCall(`{"jsonrpc": "2.0", "id": 1, "method": "calculatenetworkfee", "params": ["bm90IGEgdHJhbnNhY3Rpb24K"]}"`, httpSrv.URL, t)
+			body := doRPCCall(`{"jsonrpc": "2.0", "id": 1, "method": "calculatenetworkfee", "params": ["bm90IGEgdHJhbnNhY3Rpb24K"]}`, httpSrv.URL, t)
 			_ = checkErrGetResult(t, body, true, neorpc.InvalidParamsCode, "Invalid params")
 		})
 		calcReqExactly := func(t *testing.T, tx string) []byte {
-			rpc := fmt.Sprintf(`{"jsonrpc": "2.0", "id": 1, "method": "calculatenetworkfee", "params": ["%s"]}"`, tx)
+			rpc := fmt.Sprintf(`{"jsonrpc": "2.0", "id": 1, "method": "calculatenetworkfee", "params": ["%s"]}`, tx)
 			return doRPCCall(rpc, httpSrv.URL, t)
 		}
 		calcReq := func(t *testing.T, tx *transaction.Transaction) []byte {
@@ -4645,6 +4645,13 @@ func TestFailedPreconditionShutdown(t *testing.T) {
 	}()
 
 	require.Eventually(t, stopped.Load, 5*time.Second, 100*time.Millisecond, "Shutdown should return")
+}
+
+func TestTrailingData(t *testing.T) {
+	_, _, httpSrv := initClearServerWithInMemoryChain(t)
+
+	body := doRPCCallOverHTTP(`{"jsonrpc":"2.0","method":"getblockcount","params":[],"id":1} trailing`, httpSrv.URL, t)
+	require.JSONEq(t, `{"id":null,"jsonrpc":"2.0","error":{"code":-32700,"message":"Parse error","data":"error parsing JSON payload: unexpected data after the request"}}`, string(body))
 }
 
 func TestErrorResponseContentType(t *testing.T) {
