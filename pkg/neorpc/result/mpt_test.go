@@ -1,6 +1,8 @@
 package result
 
 import (
+	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"testing"
 
@@ -48,6 +50,26 @@ func TestProofWithKey_EncodeString(t *testing.T) {
 	var actual ProofWithKey
 	require.NoError(t, actual.FromString(expected.String()))
 	require.Equal(t, expected, &actual)
+}
+
+func TestProofWithKey_DecodeBinaryMalformed(t *testing.T) {
+	// Empty key followed by 5000000 declared proof elements.
+	header := []byte{0x00, 0xff, 0x40, 0x4b, 0x4c, 0x00, 0x00, 0x00, 0x00, 0x00}
+
+	for name, elements := range map[string][]byte{
+		"no elements":       {},
+		"missing elements":  {0x01, 0xaa, 0x01, 0xbb},
+		"truncated element": {0x01, 0xaa, 0x05, 0xbb},
+		"too big element":   {0x01, 0xaa, 0xfe, 0xff, 0xff, 0xff, 0xff},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var p ProofWithKey
+			data := append(bytes.Clone(header), elements...)
+			require.Error(t, p.FromString(base64.StdEncoding.EncodeToString(data)))
+			// Decoding must stop at the first failed element.
+			require.LessOrEqual(t, len(p.Proof), 3)
+		})
+	}
 }
 
 func TestVerifyProof_MarshalJSON(t *testing.T) {
