@@ -81,3 +81,49 @@ func TestFilterOOM(t *testing.T) {
 		require.Error(t, err)
 	})
 }
+
+func TestFilterCompat(t *testing.T) {
+	t.Run("good", func(t *testing.T) {
+		testCases := []struct {
+			name, value, path, result string
+		}{
+			{"block comments", `/*c*/{"a":/*c*/"hello","b":/*c*/null}`, "$.a", `["hello"]`},
+			{"line comments", "// c\n{\"a\": // c\r\"hello\"} // c", "$.a", `["hello"]`},
+			{"comment after value", `{"a":1}/*c*/`, "$.a", `[1]`},
+			{"comment in string", `{"a":"/*x*/ //y"}`, "$.a", `["/*x*/ //y"]`},
+			{"comment after escaped quote", `{"a":"\"/*x*/"}`, "$.a", `["\u0022/*x*/"]`},
+			{"trailing whitespace", "{\"a\":1} \r\n\t", "$.a", `[1]`},
+			{"same key in different objects", `{"a":{"x":1},"b":{"x":2}}`, "$..x", `[1,2]`},
+		}
+		for _, tc := range testCases {
+			t.Run(tc.name, func(t *testing.T) {
+				actual, err := filter([]byte(tc.value), tc.path)
+				require.NoError(t, err)
+				require.Equal(t, tc.result, string(actual))
+			})
+		}
+	})
+	t.Run("bad", func(t *testing.T) {
+		testCases := []struct {
+			name, value, path string
+		}{
+			{"duplicate key", `{"b":{"c":true},"b":[1]}`, "$[0,1]"},
+			{"nested duplicate key", `{"a":{"x":1,"x":2}}`, "$.a"},
+			{"duplicate key in array", `[{"x":1,"x":2}]`, "$[0]"},
+			{"escaped duplicate key", `{"a":1,"\u0061":2}`, "$.a"},
+			{"trailing comma", `false,`, "$..c"},
+			{"trailing value", `{} {}`, "$"},
+			{"trailing bracket", `{}]`, "$"},
+			{"value after comment", `1/*c*/2`, "$"},
+			{"unterminated comment", `{"a":1}/*c`, "$.a"},
+			{"single slash", `{"a":/1}`, "$.a"},
+			{"comment inside literal", `tr/**/ue`, "$"},
+		}
+		for _, tc := range testCases {
+			t.Run(tc.name, func(t *testing.T) {
+				_, err := filter([]byte(tc.value), tc.path)
+				require.Error(t, err)
+			})
+		}
+	})
+}
