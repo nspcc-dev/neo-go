@@ -70,3 +70,11 @@ Prices apply from Iara. CPU coefficients use ×1000 NOP precision.
 `N` is the number of storage items deleted from the contract's storage. The
 per-item fee charges for cleanup work even if execution later faults and the
 deletions are rolled back.
+
+### TemporaryStorage
+
+| Method | Fee model | Basis |
+| --- | ---: | --- |
+| `get` | `2 * S` | Contract state lookup and temporary record lookup. |
+| `getExpiration` | `2 * S` | Contract state lookup and temporary record lookup. |
+| `find` | `2 * S` | Contract state lookup, range query and iterator initialization. |

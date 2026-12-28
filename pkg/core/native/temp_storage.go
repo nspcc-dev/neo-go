@@ -10,6 +10,7 @@ import (
 	"github.com/nspcc-dev/neo-go/pkg/config"
 	"github.com/nspcc-dev/neo-go/pkg/config/limits"
 	"github.com/nspcc-dev/neo-go/pkg/core/dao"
+	"github.com/nspcc-dev/neo-go/pkg/core/fee"
 	"github.com/nspcc-dev/neo-go/pkg/core/interop"
 	istorage "github.com/nspcc-dev/neo-go/pkg/core/interop/storage"
 	"github.com/nspcc-dev/neo-go/pkg/core/native/nativeids"
@@ -63,24 +64,32 @@ func NewTempStorage() *TempStorage {
 
 	desc = NewDescriptor("get", smartcontract.ByteArrayType,
 		manifest.NewParameter("key", smartcontract.ByteArrayType))
-	md = NewMethodAndPrice(s.get, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
+	md = NewMethodAndPrice(s.get, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates, config.HFDefault, config.HFIara)
+	s.AddMethod(md, desc)
+	md = NewMethodAndPrice(s.get, 2*fee.DiskAccess /*contract state + temporary record*/, callflag.ReadStates, config.HFIara)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("get", smartcontract.ByteArrayType,
 		manifest.NewParameter("hash", smartcontract.Hash160Type),
 		manifest.NewParameter("key", smartcontract.ByteArrayType))
-	md = NewMethodAndPrice(s.getByHash, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
+	md = NewMethodAndPrice(s.getByHash, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates, config.HFDefault, config.HFIara)
+	s.AddMethod(md, desc)
+	md = NewMethodAndPrice(s.getByHash, 2*fee.DiskAccess /*contract state + temporary record*/, callflag.ReadStates, config.HFIara)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("getExpiration", smartcontract.IntegerType,
 		manifest.NewParameter("key", smartcontract.ByteArrayType))
-	md = NewMethodAndPrice(s.getExpiration, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
+	md = NewMethodAndPrice(s.getExpiration, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates, config.HFDefault, config.HFIara)
+	s.AddMethod(md, desc)
+	md = NewMethodAndPrice(s.getExpiration, 2*fee.DiskAccess /*contract state + temporary record*/, callflag.ReadStates, config.HFIara)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("getExpiration", smartcontract.IntegerType,
 		manifest.NewParameter("hash", smartcontract.Hash160Type),
 		manifest.NewParameter("key", smartcontract.ByteArrayType))
-	md = NewMethodAndPrice(s.getExpirationByHash, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
+	md = NewMethodAndPrice(s.getExpirationByHash, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates, config.HFDefault, config.HFIara)
+	s.AddMethod(md, desc)
+	md = NewMethodAndPrice(s.getExpirationByHash, 2*fee.DiskAccess /*contract state + temporary record*/, callflag.ReadStates, config.HFIara)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("delete", smartcontract.VoidType,
@@ -91,14 +100,18 @@ func NewTempStorage() *TempStorage {
 	desc = NewDescriptor("find", smartcontract.InteropInterfaceType,
 		manifest.NewParameter("prefix", smartcontract.ByteArrayType),
 		manifest.NewParameter("options", smartcontract.IntegerType))
-	md = NewMethodAndPrice(s.find, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
+	md = NewMethodAndPrice(s.find, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates, config.HFDefault, config.HFIara)
+	s.AddMethod(md, desc)
+	md = NewMethodAndPrice(s.find, 2*fee.DiskAccess /*contract state + range query*/, callflag.ReadStates, config.HFIara)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("find", smartcontract.InteropInterfaceType,
 		manifest.NewParameter("hash", smartcontract.Hash160Type),
 		manifest.NewParameter("prefix", smartcontract.ByteArrayType),
 		manifest.NewParameter("options", smartcontract.IntegerType))
-	md = NewMethodAndPrice(s.findByHash, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
+	md = NewMethodAndPrice(s.findByHash, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates, config.HFDefault, config.HFIara)
+	s.AddMethod(md, desc)
+	md = NewMethodAndPrice(s.findByHash, 2*fee.DiskAccess /*contract state + range query*/, callflag.ReadStates, config.HFIara)
 	s.AddMethod(md, desc)
 
 	desc = NewDescriptor("renew", smartcontract.VoidType,
