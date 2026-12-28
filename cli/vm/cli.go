@@ -280,7 +280,7 @@ and converted to other formats. Strings are escaped and output in quotes.`,
 	},
 	{
 		Name:      "run",
-		Usage:     "Usage Execute the current loaded script",
+		Usage:     "Execute the current loaded script",
 		UsageText: `run [<method> [<parameter>...]]`,
 		Description: `<method> is a contract method, specified in manifest. It can be '_' which will push
         parameters onto the stack and execute from the current offset.
