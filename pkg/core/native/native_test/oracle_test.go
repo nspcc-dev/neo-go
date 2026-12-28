@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/nspcc-dev/neo-go/internal/contracts"
+	"github.com/nspcc-dev/neo-go/pkg/config"
 	"github.com/nspcc-dev/neo-go/pkg/core/native"
 	"github.com/nspcc-dev/neo-go/pkg/core/native/nativenames"
 	"github.com/nspcc-dev/neo-go/pkg/core/native/noderoles"
@@ -48,13 +49,9 @@ func putOracleRequest(t *testing.T, oracleInvoker *neotest.ContractInvoker,
 	oracleInvoker.InvokeFail(t, errStr[0], "requestURL", url, filtItem, cb, userData, gas)
 }
 
-func TestOracle_Request(t *testing.T) {
-	oracleCommitteeInvoker := newOracleClient(t)
-	e := oracleCommitteeInvoker.Executor
+func deployOracleHelper(t *testing.T, e *neotest.Executor) (*neotest.ContractInvoker, int32) {
+	t.Helper()
 	managementCommitteeInvoker := e.CommitteeInvoker(e.NativeHash(t, nativenames.Management))
-	designationCommitteeInvoker := e.CommitteeInvoker(e.NativeHash(t, nativenames.Designation))
-	gasCommitteeInvoker := e.CommitteeInvoker(e.NativeHash(t, nativenames.Gas))
-
 	cs := contracts.GetOracleContractState(t, pathToInternalContracts, e.Validator.ScriptHash(), 1)
 	nBytes, err := cs.NEF.Bytes()
 	require.NoError(t, err)
@@ -63,8 +60,35 @@ func TestOracle_Request(t *testing.T) {
 	expected, err := cs.ToStackItem()
 	require.NoError(t, err)
 	managementCommitteeInvoker.Invoke(t, expected, "deploy", nBytes, mBytes)
-	helperValidatorInvoker := e.ValidatorInvoker(cs.Hash)
+	return e.ValidatorInvoker(cs.Hash), cs.ID
+}
 
+func TestOracle_ResponseBudget(t *testing.T) {
+	oracleCommitteeInvoker := newCustomNativeClient(t, nativenames.Oracle, func(cfg *config.Blockchain) {
+		cfg.Hardforks = map[string]uint32{config.HFHuyao.String(): 0}
+	})
+	e := oracleCommitteeInvoker.Executor
+	helperValidatorInvoker, _ := deployOracleHelper(t, e)
+	designationCommitteeInvoker := e.CommitteeInvoker(e.NativeHash(t, nativenames.Designation))
+	putOracleRequest(t, helperValidatorInvoker, "url", nil, "handle", nil, native.MinimumResponseGas)
+	node := e.NewAccount(t).(neotest.SingleSigner).Account().PublicKey()
+	designationCommitteeInvoker.Invoke(t, stackitem.Null{}, "designateAsRole", int(noderoles.Oracle), []any{node.Bytes()})
+	policy := e.CommitteeInvoker(e.NativeHash(t, nativenames.Policy))
+	policy.Invoke(t, stackitem.Null{}, "setAttributeFee", int(transaction.OracleResponseT), 10_000_000)
+	putOracleRequest(t, helperValidatorInvoker, "url", nil, "handle", nil, native.MinimumResponseGas)
+	e.ScheduleHardforks(t, map[config.Hardfork]uint32{config.HFIara: e.Chain.BlockHeight() + 2})
+	e.AddNewBlock(t)
+	putOracleRequest(t, helperValidatorInvoker, "url", nil, "handle", nil, native.MinimumResponseGas, "not enough gas for response")
+	putOracleRequest(t, helperValidatorInvoker, "url", nil, "handle", nil, 23_000_000-1, "not enough gas for response")
+	putOracleRequest(t, helperValidatorInvoker, "url", nil, "handle", nil, 23_000_000)
+}
+
+func TestOracle_Request(t *testing.T) {
+	oracleCommitteeInvoker := newOracleClient(t)
+	e := oracleCommitteeInvoker.Executor
+	helperValidatorInvoker, contractID := deployOracleHelper(t, e)
+	designationCommitteeInvoker := e.CommitteeInvoker(e.NativeHash(t, nativenames.Designation))
+	gasCommitteeInvoker := e.CommitteeInvoker(e.NativeHash(t, nativenames.Gas))
 	gasForResponse := int64(2000_1234)
 	userData := []byte("custom info")
 	putOracleRequest(t, helperValidatorInvoker, "url", new("flt"), "handle", userData, gasForResponse)
@@ -73,7 +97,7 @@ func TestOracle_Request(t *testing.T) {
 	oracleNode := e.NewAccount(t)
 	oracleNodeKey := oracleNode.(neotest.SingleSigner).Account().PublicKey()
 	designationCommitteeInvoker.Invoke(t, stackitem.Null{}, "designateAsRole", int(noderoles.Oracle), []any{oracleNodeKey.Bytes()})
-	err = oracleNode.(neotest.SingleSigner).Account().ConvertMultisig(1, []*keys.PublicKey{oracleNodeKey})
+	err := oracleNode.(neotest.SingleSigner).Account().ConvertMultisig(1, []*keys.PublicKey{oracleNodeKey})
 	require.NoError(t, err)
 	oracleNodeMulti := neotest.NewMultiSigner(oracleNode.(neotest.SingleSigner).Account())
 	gasCommitteeInvoker.Invoke(t, true, "transfer", gasCommitteeInvoker.CommitteeHash, oracleNodeMulti.ScriptHash(), 100_0000_0000, nil)
@@ -121,7 +145,7 @@ func TestOracle_Request(t *testing.T) {
 	e.CheckHalt(t, tx.Hash(), stackitem.Null{})
 
 	// Ensure that callback was called.
-	si := e.Chain.GetStorageItem(cs.ID, []byte("lastOracleResponse"))
+	si := e.Chain.GetStorageItem(contractID, []byte("lastOracleResponse"))
 	require.NotNil(t, si)
 	actual, err := stackitem.Deserialize(si)
 	require.NoError(t, err)

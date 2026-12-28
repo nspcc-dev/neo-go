@@ -542,6 +542,16 @@ func (ic *Context) LoadToken(id int32) error {
 	return ic.loadToken(ic, id)
 }
 
+// SyscallPrice returns the active syscall price before applying the execution fee factor.
+func (ic *Context) SyscallPrice(f *Function) int64 {
+	for _, p := range f.Prices {
+		if p.Hardfork == config.HFDefault || ic.IsHardforkEnabled(p.Hardfork) {
+			return p.Price
+		}
+	}
+	return 0
+}
+
 // SyscallHandler handles syscall with id.
 func (ic *Context) SyscallHandler(_ *vm.VM, id uint32) error {
 	f := ic.GetFunction(id)
@@ -552,14 +562,10 @@ func (ic *Context) SyscallHandler(_ *vm.VM, id uint32) error {
 	if !cf.Has(f.RequiredFlags) {
 		return fmt.Errorf("missing call flags: %05b vs %05b", cf, f.RequiredFlags)
 	}
-	for _, p := range f.Prices {
-		if p.Hardfork == config.HFDefault || ic.IsHardforkEnabled(p.Hardfork) {
-			if err := ic.VM.AddFemtoGas(p.Price * ic.BaseExecFee()); err != nil {
-				return err
-			}
-			break
-		}
+	if err := ic.VM.AddFemtoGas(ic.SyscallPrice(f) * ic.BaseExecFee()); err != nil {
+		return err
 	}
+
 	return f.Func(ic)
 }
 
