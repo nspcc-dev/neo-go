@@ -11,6 +11,7 @@ func TestStringer(t *testing.T) {
 	tests := map[Type]string{
 		OnPersist:    "OnPersist",
 		PostPersist:  "PostPersist",
+		System:       "System",
 		Application:  "Application",
 		Verification: "Verification",
 	}
@@ -47,6 +48,7 @@ func TestFromString(t *testing.T) {
 	testCases := map[string]Type{
 		"OnPersist":    OnPersist,
 		"PostPersist":  PostPersist,
+		"system":       OnPersist | PostPersist,
 		"Application":  Application,
 		"Verification": Verification,
 		"All":          All,

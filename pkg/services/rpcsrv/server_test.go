@@ -235,6 +235,17 @@ var rpcTestCases = map[string][]rpcTestCase{
 			},
 		},
 		{
+			name:   "positive, genesis block, System",
+			params: `["` + genesisBlockHash + `", "System"]`,
+			result: func(e *executor) any { return &result.ApplicationLog{} },
+			check: func(t *testing.T, e *executor, acc any) {
+				res := acc.(*result.ApplicationLog)
+				require.Len(t, res.Executions, 2)
+				assert.Equal(t, trigger.OnPersist, res.Executions[0].Trigger)
+				assert.Equal(t, trigger.PostPersist, res.Executions[1].Trigger)
+			},
+		},
+		{
 			name:   "positive, genesis block, postPersist",
 			params: `["` + genesisBlockHash + `", "PostPersist"]`,
 			result: func(e *executor) any { return &result.ApplicationLog{} },
