@@ -234,13 +234,17 @@ func (m *Message) tryCompressPayload(enableCompression bool) error {
 	if m.Payload == nil {
 		return nil
 	}
+	if enableCompression && m.Flags&Compressed != 0 && m.compressedPayload != nil {
+		return nil
+	}
 	buf := io.NewBufBinWriter()
 	m.Payload.EncodeBinary(buf.BinWriter)
 	if buf.Err != nil {
 		return buf.Err
 	}
 	compressedPayload := buf.Bytes()
-	if m.Flags&Compressed == 0 && enableCompression {
+	m.Flags &^= Compressed
+	if enableCompression {
 		switch m.Payload.(type) {
 		case *payload.Headers, *payload.MerkleBlock, payload.NullPayload,
 			*payload.Inventory, *payload.MPTInventory:
