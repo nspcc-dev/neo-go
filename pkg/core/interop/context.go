@@ -99,6 +99,9 @@ type Context struct {
 	GetRandomCounter uint32
 	signers          []transaction.Signer
 	SaveInvocations  bool
+	// hfStates caches IsHardforkEnabled results, they can't change for a given
+	// block. A context without a block keeps the first result.
+	hfStates [config.HFLatestKnown + 1]struct{ cached, enabled bool }
 }
 
 // NewContext returns new interop context. It expects baseExecFee and
@@ -685,18 +688,20 @@ func (ic *Context) GetBlock(hash util.Uint256) (*block.Block, error) {
 // IsHardforkEnabled tells whether specified hard-fork enabled at the current context height.
 // If possible, it relies on the native Policy data instead of the node's config.
 func (ic *Context) IsHardforkEnabled(hf config.Hardfork) bool {
+	state := &ic.hfStates[hf]
+	if state.cached {
+		return state.enabled
+	}
 	persistingH := ic.PersistingBlockHeight() // persisting block should be taken into account.
 	height, ok := ic.hardforks[hf.String()]
 	if IsPolicyHardforksInitializationCompleted(ic.hardforks, persistingH) &&
 		ic.PolicyChecker != nil {
 		height, ok = ic.PolicyChecker.GetHardforkActivationHeight(hf, ic.DAO, true)
 	}
-	if ok {
-		return persistingH >= height // persisting block should be taken into account.
-	}
-
 	// Completely rely on proper hardforks initialisation made by core.NewBlockchain.
-	return false
+	state.enabled = ok && persistingH >= height // persisting block should be taken into account.
+	state.cached = true
+	return state.enabled
 }
 
 // IsHardforkActivation denotes whether current block height is the height of
