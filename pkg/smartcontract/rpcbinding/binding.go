@@ -858,6 +858,9 @@ func etTypeConverter(et binding.ExtendedType, v string) string {
 		} else if et.Value != nil {
 			at, _ := extendedTypeToGo(et, nil)
 			return `func(item stackitem.Item) (` + at + `, error) {
+		if _, null := item.(stackitem.Null); null {
+			return nil, nil
+		}
 		arr, ok := item.Value().([]stackitem.Item)
 		if !ok {
 			return nil, errors.New("not an array")
@@ -883,6 +886,9 @@ func etTypeConverter(et binding.ExtendedType, v string) string {
 		if et.Value != nil {
 			at, _ := extendedTypeToGo(et, nil)
 			return `func(item stackitem.Item) (` + at + `, error) {
+		if _, null := item.(stackitem.Null); null {
+			return nil, nil
+		}
 		m, ok := item.Value().([]stackitem.MapElement)
 		if !ok {
 			return nil, fmt.Errorf("%s is not a map", item.Type().String())

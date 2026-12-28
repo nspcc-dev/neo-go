@@ -126,6 +126,9 @@ func (e *HelloWorldEvent) FromStackItem(item *stackitem.Array) error {
 	)
 	index++
 	e.Args, err = func(item stackitem.Item) ([]any, error) {
+		if _, null := item.(stackitem.Null); null {
+			return nil, nil
+		}
 		arr, ok := item.Value().([]stackitem.Item)
 		if !ok {
 			return nil, errors.New("not an array")

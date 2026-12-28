@@ -57,6 +57,9 @@ func (c *ContractReader) GetSigners(s []*transaction.Signer) ([]*transaction.Sig
 			return nil, err
 		}
 		return func(item stackitem.Item) ([]*transaction.Signer, error) {
+			if _, null := item.(stackitem.Null); null {
+				return nil, nil
+			}
 			arr, ok := item.Value().([]stackitem.Item)
 			if !ok {
 				return nil, errors.New("not an array")

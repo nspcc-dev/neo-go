@@ -488,6 +488,9 @@ func (e *SomeMapEvent) FromStackItem(item *stackitem.Array) error {
 	)
 	index++
 	e.M, err = func(item stackitem.Item) (map[*big.Int]map[string][]util.Uint160, error) {
+		if _, null := item.(stackitem.Null); null {
+			return nil, nil
+		}
 		m, ok := item.Value().([]stackitem.MapElement)
 		if !ok {
 			return nil, fmt.Errorf("%s is not a map", item.Type().String())
@@ -499,6 +502,9 @@ func (e *SomeMapEvent) FromStackItem(item *stackitem.Array) error {
 				return nil, fmt.Errorf("key %d: %w", i, err)
 			}
 			v, err := func(item stackitem.Item) (map[string][]util.Uint160, error) {
+				if _, null := item.(stackitem.Null); null {
+					return nil, nil
+				}
 				m, ok := item.Value().([]stackitem.MapElement)
 				if !ok {
 					return nil, fmt.Errorf("%s is not a map", item.Type().String())
@@ -519,6 +525,9 @@ func (e *SomeMapEvent) FromStackItem(item *stackitem.Array) error {
 						return nil, fmt.Errorf("key %d: %w", i, err)
 					}
 					v, err := func(item stackitem.Item) ([]util.Uint160, error) {
+						if _, null := item.(stackitem.Null); null {
+							return nil, nil
+						}
 						arr, ok := item.Value().([]stackitem.Item)
 						if !ok {
 							return nil, errors.New("not an array")
@@ -660,6 +669,9 @@ func (e *SomeArrayEvent) FromStackItem(item *stackitem.Array) error {
 	)
 	index++
 	e.A, err = func(item stackitem.Item) ([][]*big.Int, error) {
+		if _, null := item.(stackitem.Null); null {
+			return nil, nil
+		}
 		arr, ok := item.Value().([]stackitem.Item)
 		if !ok {
 			return nil, errors.New("not an array")
@@ -667,6 +679,9 @@ func (e *SomeArrayEvent) FromStackItem(item *stackitem.Array) error {
 		res := make([][]*big.Int, len(arr))
 		for i := range res {
 			res[i], err = func(item stackitem.Item) ([]*big.Int, error) {
+				if _, null := item.(stackitem.Null); null {
+					return nil, nil
+				}
 				arr, ok := item.Value().([]stackitem.Item)
 				if !ok {
 					return nil, errors.New("not an array")

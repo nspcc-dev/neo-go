@@ -54,6 +54,9 @@ func (c *ContractReader) AAAStrings(s [][][]string) ([][][]string, error) {
 			return nil, err
 		}
 		return func(item stackitem.Item) ([][][]string, error) {
+			if _, null := item.(stackitem.Null); null {
+				return nil, nil
+			}
 			arr, ok := item.Value().([]stackitem.Item)
 			if !ok {
 				return nil, errors.New("not an array")
@@ -61,6 +64,9 @@ func (c *ContractReader) AAAStrings(s [][][]string) ([][][]string, error) {
 			res := make([][][]string, len(arr))
 			for i := range res {
 				res[i], err = func(item stackitem.Item) ([][]string, error) {
+					if _, null := item.(stackitem.Null); null {
+						return nil, nil
+					}
 					arr, ok := item.Value().([]stackitem.Item)
 					if !ok {
 						return nil, errors.New("not an array")
@@ -68,6 +74,9 @@ func (c *ContractReader) AAAStrings(s [][][]string) ([][][]string, error) {
 					res := make([][]string, len(arr))
 					for i := range res {
 						res[i], err = func(item stackitem.Item) ([]string, error) {
+							if _, null := item.(stackitem.Null); null {
+								return nil, nil
+							}
 							arr, ok := item.Value().([]stackitem.Item)
 							if !ok {
 								return nil, errors.New("not an array")
@@ -122,6 +131,9 @@ func (c *ContractReader) AnyMaps(m map[*big.Int]any) (map[*big.Int]any, error) {
 			return nil, err
 		}
 		return func(item stackitem.Item) (map[*big.Int]any, error) {
+			if _, null := item.(stackitem.Null); null {
+				return nil, nil
+			}
 			m, ok := item.Value().([]stackitem.MapElement)
 			if !ok {
 				return nil, fmt.Errorf("%s is not a map", item.Type().String())
@@ -170,6 +182,9 @@ func (c *ContractReader) CrazyMaps(m map[*big.Int][]map[string][]util.Uint160) (
 			return nil, err
 		}
 		return func(item stackitem.Item) (map[*big.Int][]map[string][]util.Uint160, error) {
+			if _, null := item.(stackitem.Null); null {
+				return nil, nil
+			}
 			m, ok := item.Value().([]stackitem.MapElement)
 			if !ok {
 				return nil, fmt.Errorf("%s is not a map", item.Type().String())
@@ -181,6 +196,9 @@ func (c *ContractReader) CrazyMaps(m map[*big.Int][]map[string][]util.Uint160) (
 					return nil, fmt.Errorf("key %d: %w", i, err)
 				}
 				v, err := func(item stackitem.Item) ([]map[string][]util.Uint160, error) {
+					if _, null := item.(stackitem.Null); null {
+						return nil, nil
+					}
 					arr, ok := item.Value().([]stackitem.Item)
 					if !ok {
 						return nil, errors.New("not an array")
@@ -188,6 +206,9 @@ func (c *ContractReader) CrazyMaps(m map[*big.Int][]map[string][]util.Uint160) (
 					res := make([]map[string][]util.Uint160, len(arr))
 					for i := range res {
 						res[i], err = func(item stackitem.Item) (map[string][]util.Uint160, error) {
+							if _, null := item.(stackitem.Null); null {
+								return nil, nil
+							}
 							m, ok := item.Value().([]stackitem.MapElement)
 							if !ok {
 								return nil, fmt.Errorf("%s is not a map", item.Type().String())
@@ -208,6 +229,9 @@ func (c *ContractReader) CrazyMaps(m map[*big.Int][]map[string][]util.Uint160) (
 									return nil, fmt.Errorf("key %d: %w", i, err)
 								}
 								v, err := func(item stackitem.Item) ([]util.Uint160, error) {
+									if _, null := item.(stackitem.Null); null {
+										return nil, nil
+									}
 									arr, ok := item.Value().([]stackitem.Item)
 									if !ok {
 										return nil, errors.New("not an array")
@@ -291,6 +315,9 @@ func (c *ContractReader) Maps(m map[string]string) (map[string]string, error) {
 			return nil, err
 		}
 		return func(item stackitem.Item) (map[string]string, error) {
+			if _, null := item.(stackitem.Null); null {
+				return nil, nil
+			}
 			m, ok := item.Value().([]stackitem.MapElement)
 			if !ok {
 				return nil, fmt.Errorf("%s is not a map", item.Type().String())
