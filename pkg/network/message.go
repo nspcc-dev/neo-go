@@ -179,6 +179,9 @@ func (m *Message) decodePayload() error {
 	}
 	r := io.NewBinReaderFromBuf(buf)
 	p.DecodeBinary(r)
+	if r.Err == nil && r.Len() != 0 {
+		return fmt.Errorf("additional data after %s payload", m.Command)
+	}
 	if r.Err == nil || errors.Is(r.Err, payload.ErrTooManyHeaders) {
 		m.Payload = p
 	}
