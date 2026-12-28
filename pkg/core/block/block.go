@@ -60,12 +60,9 @@ func (b *Block) GetIndex() uint32 {
 
 // ComputeMerkleRoot computes Merkle tree root hash based on actual block's data.
 func (b *Block) ComputeMerkleRoot() util.Uint256 {
-	hashes := make([]util.Uint256, len(b.Transactions))
-	for i, tx := range b.Transactions {
-		hashes[i] = tx.Hash()
-	}
-
-	return hash.CalcMerkleRoot(hashes)
+	return hash.CalcMerkleRootFunc(len(b.Transactions), func(i int) util.Uint256 {
+		return b.Transactions[i].Hash()
+	})
 }
 
 // RebuildMerkleRoot rebuilds the merkleroot of the block.

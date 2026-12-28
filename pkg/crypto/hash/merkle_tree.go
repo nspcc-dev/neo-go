@@ -2,6 +2,7 @@ package hash
 
 import (
 	"errors"
+	"math/bits"
 
 	"github.com/nspcc-dev/neo-go/pkg/util"
 )
@@ -94,6 +95,64 @@ func CalcMerkleRoot(hashes []util.Uint256) util.Uint256 {
 	}
 
 	return CalcMerkleRoot(parents)
+}
+
+// CalcMerkleRootFunc calculates the Merkle root hash value for n hashes
+// returned by the get function (called once per index from 0 to n-1 in order).
+// Unlike CalcMerkleRoot it neither requires nor modifies a slice of hashes and
+// uses O(log n) memory without heap allocations.
+func CalcMerkleRootFunc(n int, get func(int) util.Uint256) util.Uint256 {
+	if n <= 0 {
+		return util.Uint256{}
+	}
+	if n == 1 {
+		return get(0)
+	}
+	var (
+		// Pending left siblings by tree level, stack[l] is valid if bit l of
+		// the number of processed leaves is set.
+		stack   [bits.UintSize]util.Uint256
+		scratch [2 * util.Uint256Size]byte
+	)
+	pair := func(l, r util.Uint256) util.Uint256 {
+		copy(scratch[:], l.BytesBE())
+		copy(scratch[util.Uint256Size:], r.BytesBE())
+		return DoubleSha256(scratch[:])
+	}
+	for i := range n {
+		h := get(i)
+		cnt := i
+		lvl := 0
+		for cnt&1 == 1 {
+			h = pair(stack[lvl], h)
+			cnt >>= 1
+			lvl++
+		}
+		stack[lvl] = h
+	}
+
+	// Fold the pending nodes, the last node of an incomplete level is paired
+	// with itself.
+	var (
+		root  util.Uint256
+		have  bool
+		level int
+	)
+	for lvl := range bits.UintSize {
+		if uint(n)>>lvl&1 == 0 {
+			continue
+		}
+		if !have {
+			root, have, level = stack[lvl], true, lvl
+			continue
+		}
+		for ; level < lvl; level++ {
+			root = pair(root, root)
+		}
+		root = pair(stack[lvl], root)
+		level++
+	}
+	return root
 }
 
 // MerkleTreeNode represents a node in the MerkleTree.
