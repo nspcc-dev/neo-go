@@ -2368,14 +2368,30 @@ func (v *VM) ContractHasTryBlock() bool {
 
 // CheckMultisigPar checks if the sigs contains sufficient valid signatures.
 func CheckMultisigPar(curve elliptic.Curve, h []byte, pkeys [][]byte, sigs [][]byte) bool {
+	return checkMultisigPar(h, len(pkeys), func(i int) *keys.PublicKey {
+		return bytesToPublicKey(pkeys[i], curve)
+	}, sigs)
+}
+
+// CheckMultisigParKeys checks if the sigs contains sufficient valid signatures
+// using already decoded public keys.
+func CheckMultisigParKeys(h []byte, pkeys keys.PublicKeys, sigs [][]byte) bool {
+	return checkMultisigPar(h, len(pkeys), func(i int) *keys.PublicKey {
+		return pkeys[i]
+	}, sigs)
+}
+
+func checkMultisigPar(h []byte, nKeys int, getKey func(int) *keys.PublicKey, sigs [][]byte) bool {
 	if len(sigs) == 1 {
-		return slices.ContainsFunc(pkeys, func(keyb []byte) bool {
-			pkey := bytesToPublicKey(keyb, curve)
-			return pkey.Verify(sigs[0], h)
-		})
+		for i := range nKeys {
+			if getKey(i).Verify(sigs[0], h) {
+				return true
+			}
+		}
+		return false
 	}
 
-	k1, k2 := 0, len(pkeys)-1
+	k1, k2 := 0, nKeys-1
 	s1, s2 := 0, len(sigs)-1
 
 	type task struct {
@@ -2404,13 +2420,14 @@ func CheckMultisigPar(curve elliptic.Curve, h []byte, pkeys [][]byte, sigs [][]b
 
 	const workerCount = 3
 	tasks := make(chan task, 2)
+	defer close(tasks)
 	results := make(chan verify, len(sigs))
 	for range workerCount {
 		go worker(tasks, results)
 	}
 
-	tasks <- task{pub: bytesToPublicKey(pkeys[k1], curve), signum: s1}
-	tasks <- task{pub: bytesToPublicKey(pkeys[k2], curve), signum: s2}
+	tasks <- task{pub: getKey(k1), signum: s1}
+	tasks <- task{pub: getKey(k2), signum: s2}
 
 	sigok := true
 	taskCount := 2
@@ -2454,10 +2471,8 @@ loop:
 			nextKey = k2
 		}
 		taskCount++
-		tasks <- task{pub: bytesToPublicKey(pkeys[nextKey], curve), signum: nextSig}
+		tasks <- task{pub: getKey(nextKey), signum: nextSig}
 	}
-
-	close(tasks)
 
 	return sigok
 }
