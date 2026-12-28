@@ -2560,6 +2560,11 @@ func TestClient_FindStorage(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, expected, actual)
 
+	// Empty start.
+	actual, err = c.FindStorageByHash(h, prefix, []byte{})
+	require.NoError(t, err)
+	require.Equal(t, expected, actual)
+
 	// Non-nil start.
 	actual, err = c.FindStorageByHash(h, prefix, []byte("aa"))
 	require.NoError(t, err)
