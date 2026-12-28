@@ -40,12 +40,13 @@ var (
 		},
 	)
 
-	blockQueueLength = prometheus.NewGauge(
+	blockQueueLength = prometheus.NewGaugeVec(
 		prometheus.GaugeOpts{
 			Help:      "Block queue length",
 			Name:      "block_queue_length",
 			Namespace: "neogo",
 		},
+		[]string{"queue"},
 	)
 	p2pCmds     = make(map[CommandType]struct{})
 	p2pCmdsTime = prometheus.NewHistogramVec(
@@ -91,8 +92,13 @@ func updateNetworkSizeMetric(sz int) {
 	estimatedNetworkSize.Set(float64(sz))
 }
 
-func updateBlockQueueLenMetric(bqLen int) {
-	blockQueueLength.Set(float64(bqLen))
+// blockQueueLenMetricUpdater returns a function updating the length metric of
+// the given block queue.
+func blockQueueLenMetricUpdater(queue string) func(int) {
+	g := blockQueueLength.WithLabelValues(queue)
+	return func(bqLen int) {
+		g.Set(float64(bqLen))
+	}
 }
 
 func updatePoolCountMetric(pCount int) {
