@@ -14,7 +14,8 @@ const NSteps = 8
 
 // Sample contains parameter values and the measured execution time in NOPs.
 type Sample struct {
-	Deps  []int
+	// Deps contains parameter values formatted by fmt.Sprint when written by [WriteCSV].
+	Deps  []any
 	Value float64
 }
 

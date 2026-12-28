@@ -109,7 +109,7 @@ func measureGetContract(t *testing.T, nopNs float64, cs *state.Contract) feebenc
 			method.Func(ic, args)
 		}
 	})
-	return feebench.Sample{Deps: []int{len(nefBytes), refsDelta, methodNameLen}, Value: ns / nopNs}
+	return feebench.Sample{Deps: []any{len(nefBytes), refsDelta, methodNameLen}, Value: ns / nopNs}
 }
 
 // --- ContractManagement.Update ---
@@ -242,7 +242,7 @@ func measureUpdate(t *testing.T, nopNs float64, cs *state.Contract) feebench.Sam
 			method.DeferrableFunc(ic, args, popArgsPushRes)
 		}
 	})
-	return feebench.Sample{Deps: []int{
+	return feebench.Sample{Deps: []any{
 		len(cs.NEF.Tokens), len(cs.NEF.Script), len(manifestBytes),
 		len(cs.Manifest.Groups), len(cs.Manifest.Permissions), len(cs.Manifest.SupportedStandards),
 		len(cs.Manifest.Trusts.Value), len(cs.Manifest.ABI.Methods), len(cs.Manifest.ABI.Events), paramCount,
@@ -285,7 +285,7 @@ func measureHasMethod(t *testing.T, nopNs float64, cs *state.Contract, name stri
 			method.Func(ic, args)
 		}
 	})
-	return feebench.Sample{Deps: []int{len(cs.Manifest.ABI.Methods), len(name)}, Value: ns / nopNs}
+	return feebench.Sample{Deps: []any{len(cs.Manifest.ABI.Methods), len(name)}, Value: ns / nopNs}
 }
 
 // --- ContractManagement.IsContract ---

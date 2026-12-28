@@ -56,7 +56,7 @@ func genContractCallNameLen(t *testing.T, chain *core.Blockchain, nopNs float64)
 				isStepNeeded: true,
 			}, cs)
 		})
-		return feebench.Sample{Deps: []int{nameLen, 0, 0, 1, 0}, Value: ns / nopNs}
+		return feebench.Sample{Deps: []any{nameLen, 0, 0, 1, 0}, Value: ns / nopNs}
 	}
 
 	maxNameLen := getMaxMethodNameLen()
@@ -96,7 +96,7 @@ func genContractCallArgsCount(t *testing.T, chain *core.Blockchain, nopNs float6
 				isStepNeeded: true,
 			}, cs)
 		})
-		return feebench.Sample{Deps: []int{0, argsCount, 0, 1, 0}, Value: ns / nopNs}
+		return feebench.Sample{Deps: []any{0, argsCount, 0, 1, 0}, Value: ns / nopNs}
 	}
 
 	maxArgsCount := getMaxContractParamCount()
@@ -139,7 +139,7 @@ func genContractCallPermissionsCount(t *testing.T, chain *core.Blockchain, nopNs
 				isStepNeeded: true,
 			}, cs)
 		})
-		return feebench.Sample{Deps: []int{0, 0, permissionsCount, 1, 0}, Value: ns / nopNs}
+		return feebench.Sample{Deps: []any{0, 0, permissionsCount, 1, 0}, Value: ns / nopNs}
 	}
 
 	maxPermissionsCount := getMaxManifestPermissionsCount()
@@ -158,7 +158,7 @@ func genContractCallMethodsCount(t *testing.T, chain *core.Blockchain, nopNs flo
 				isStepNeeded: true,
 			}, cs)
 		})
-		return feebench.Sample{Deps: []int{0, 0, 0, methodsCount, 0}, Value: ns / nopNs}
+		return feebench.Sample{Deps: []any{0, 0, 0, methodsCount, 0}, Value: ns / nopNs}
 	}
 
 	maxMethodsCount := getMaxMethodsCount()
@@ -208,7 +208,7 @@ func genContractCallRefsDelta(t *testing.T, chain *core.Blockchain, nopNs float6
 				isStepNeeded: true,
 			}, cs)
 		})
-		return feebench.Sample{Deps: []int{0, 1, 0, 1, arraySize}, Value: ns / nopNs}
+		return feebench.Sample{Deps: []any{0, 1, 0, 1, arraySize}, Value: ns / nopNs}
 	}
 
 	return feebench.Execute(0, vm.MaxStackSize, measure)
@@ -276,7 +276,7 @@ func genContractCallNativeRefsDelta(t *testing.T, chain *core.Blockchain, nopNs 
 				b.StartTimer()
 			}
 		})
-		return feebench.Sample{Deps: []int{arraySize + 1}, Value: ns / nopNs}
+		return feebench.Sample{Deps: []any{arraySize + 1}, Value: ns / nopNs}
 	}
 
 	return feebench.Execute(0, vm.MaxStackSize-2, measure)
@@ -299,7 +299,7 @@ func genCreateMultisigAccount(t *testing.T, chain *core.Blockchain, nopNs float6
 				numToPop:    1,
 			}, nil)
 		})
-		return feebench.Sample{Deps: []int{n}, Value: ns / nopNs}
+		return feebench.Sample{Deps: []any{n}, Value: ns / nopNs}
 	}
 
 	return feebench.Execute(1, vm.MaxStackSize, measure)
@@ -356,7 +356,7 @@ func genCheckMultisig(t *testing.T, chain *core.Blockchain, nopNs float64) []fee
 				numToPop:    1,
 			}, nil)
 		})
-		return feebench.Sample{Deps: []int{keysCount}, Value: ns / nopNs}
+		return feebench.Sample{Deps: []any{keysCount}, Value: ns / nopNs}
 	}
 
 	return feebench.Execute(1, vm.MaxStackSize/2, measure)
@@ -400,7 +400,7 @@ func genIteratorNext(t *testing.T, chain *core.Blockchain, nopNs float64) float6
 func genIteratorValueRefsDelta(t *testing.T, chain *core.Blockchain, nopNs float64) []feebench.Sample {
 	measure := func(arraySize int) feebench.Sample {
 		ns := iteratorValueNsPerOp(t, chain, stackitem.Make(make([]any, arraySize)))
-		return feebench.Sample{Deps: []int{arraySize + 1, 0}, Value: ns / nopNs}
+		return feebench.Sample{Deps: []any{arraySize + 1, 0}, Value: ns / nopNs}
 	}
 
 	return feebench.Execute(0, vm.MaxStackSize-1, measure)
@@ -409,7 +409,7 @@ func genIteratorValueRefsDelta(t *testing.T, chain *core.Blockchain, nopNs float
 func genIteratorValueNumBytes(t *testing.T, chain *core.Blockchain, nopNs float64) []feebench.Sample {
 	measure := func(numBytes int) feebench.Sample {
 		ns := iteratorValueNsPerOp(t, chain, stackitem.Make(make([]byte, numBytes)))
-		return feebench.Sample{Deps: []int{1, numBytes}, Value: ns / nopNs}
+		return feebench.Sample{Deps: []any{1, numBytes}, Value: ns / nopNs}
 	}
 
 	return feebench.Execute(0, stackitem.MaxSize, measure)
@@ -454,14 +454,14 @@ func genCheckWitnessRulesCount(t *testing.T, chain *core.Blockchain, nopNs float
 		ns := feebench.NsPerOp(t, func(b *testing.B) {
 			checkWitnessBenchCase(b, chain, 0, rulesCount, nil)
 		})
-		return feebench.Sample{Deps: []int{rulesCount, 0}, Value: ns / nopNs}
+		return feebench.Sample{Deps: []any{rulesCount, 0}, Value: ns / nopNs}
 	}
 
 	// One point less to cover the whole range: 1, 3, ..., 15.
 	step := (maxSubitems - 1) / (feebench.NSteps - 1)
 	curr := 1
 	rows := make([]feebench.Sample, 0, feebench.NSteps+1)
-	rows = append(rows, feebench.Sample{Deps: []int{0, 0}, Value: genCheckWitnessCalledByEntry(t, chain, nopNs)})
+	rows = append(rows, feebench.Sample{Deps: []any{0, 0}, Value: genCheckWitnessCalledByEntry(t, chain, nopNs)})
 	for range feebench.NSteps {
 		rows = append(rows, measure(curr))
 		curr += step
@@ -483,7 +483,7 @@ func genCheckWitnessGroupsCount(t *testing.T, chain *core.Blockchain, nopNs floa
 		ns := feebench.NsPerOp(t, func(b *testing.B) {
 			checkWitnessBenchCase(b, chain, groupsCount, maxSubitems, groupPub)
 		})
-		return feebench.Sample{Deps: []int{maxSubitems, groupsCount}, Value: ns / nopNs}
+		return feebench.Sample{Deps: []any{maxSubitems, groupsCount}, Value: ns / nopNs}
 	}
 
 	return feebench.Execute(0, maxGroupsCount, measure)
@@ -609,7 +609,7 @@ func genCurrentSignersManySigners(t *testing.T, chain *core.Blockchain, nopNs fl
 				Rules:            rules,
 			}
 		}
-		return feebench.Sample{Deps: []int{1 + signersCount*signerRefs}, Value: measureCurrentSigners(t, chain, signers, nopNs)}
+		return feebench.Sample{Deps: []any{1 + signersCount*signerRefs}, Value: measureCurrentSigners(t, chain, signers, nopNs)}
 	}
 
 	// One point less to cover the whole range: 1, 3, ..., 15.
@@ -653,7 +653,7 @@ func genCurrentSignersOneSigner(t *testing.T, chain *core.Blockchain, nopNs floa
 	measure := func(refsDelta int) feebench.Sample {
 		signer, actualRefsDelta := newSignerWithRefs(refsDelta)
 		signers := []transaction.Signer{signer}
-		return feebench.Sample{Deps: []int{1 + actualRefsDelta}, Value: measureCurrentSigners(t, chain, signers, nopNs)}
+		return feebench.Sample{Deps: []any{1 + actualRefsDelta}, Value: measureCurrentSigners(t, chain, signers, nopNs)}
 	}
 
 	step := vm.MaxStackSize / feebench.NSteps
@@ -770,7 +770,7 @@ func genGetNotificationsCount(t *testing.T, chain *core.Blockchain, nopNs float6
 			}, nil)
 		})
 		refsDelta := 1 + 4*notificationsCount // result array + array, hash, name and empty Item array per notification
-		return feebench.Sample{Deps: []int{notificationsCount, refsDelta}, Value: ns / nopNs}
+		return feebench.Sample{Deps: []any{notificationsCount, refsDelta}, Value: ns / nopNs}
 	}
 
 	// 0 notifications is a valid minimal value.
@@ -797,7 +797,7 @@ func genGetNotificationsRefsDelta(t *testing.T, chain *core.Blockchain, nopNs fl
 			}, nil)
 		})
 		refsDelta := 1 + 1 + 3 + arraySize // result array, notification array, hash, name, Item array and its elements.
-		return feebench.Sample{Deps: []int{1, refsDelta}, Value: ns / nopNs}
+		return feebench.Sample{Deps: []any{1, refsDelta}, Value: ns / nopNs}
 	}
 
 	// An empty notification Item array is a valid minimal value.
@@ -867,7 +867,7 @@ func genLoadScriptScriptLen(t *testing.T, chain *core.Blockchain, nopNs float64)
 			}, nil)
 		})
 		// argscount=0, refsdelta=0.
-		return feebench.Sample{Deps: []int{scriptLen, 0, 0}, Value: ns / nopNs}
+		return feebench.Sample{Deps: []any{scriptLen, 0, 0}, Value: ns / nopNs}
 	}
 
 	// isStepNeeded relies on running the loaded script's RET, so the
@@ -893,7 +893,7 @@ func genLoadScriptArgsCount(t *testing.T, chain *core.Blockchain, nopNs float64)
 				isStepNeeded: true,
 			}, nil)
 		})
-		return feebench.Sample{Deps: []int{1, argsCount, argsCount}, Value: ns / nopNs}
+		return feebench.Sample{Deps: []any{1, argsCount, argsCount}, Value: ns / nopNs}
 	}
 
 	// 0 args is a valid minimal value.
@@ -916,7 +916,7 @@ func genLoadScriptRefsDelta(t *testing.T, chain *core.Blockchain, nopNs float64)
 			}, nil)
 		})
 		// scriptlen=1 (script is a single RET), argscount=1.
-		return feebench.Sample{Deps: []int{1, 1, arraySize}, Value: ns / nopNs}
+		return feebench.Sample{Deps: []any{1, 1, arraySize}, Value: ns / nopNs}
 	}
 
 	// An empty array argument is a valid minimal value.
@@ -966,7 +966,7 @@ func genNotifyEventsCount(t *testing.T, chain *core.Blockchain, nopNs float64) [
 				itemsToPush: []any{[]any{}, "target"},
 			}, nil)
 		})
-		return feebench.Sample{Deps: []int{eventsCount, 0, 0}, Value: ns / nopNs}
+		return feebench.Sample{Deps: []any{eventsCount, 0, 0}, Value: ns / nopNs}
 	}
 
 	nefFile, err := nef.NewFile([]byte{byte(opcode.RET)})
@@ -1000,7 +1000,7 @@ func genNotifyParamsCount(t *testing.T, chain *core.Blockchain, nopNs float64) [
 				itemsToPush: []any{args, "target"},
 			}, nil)
 		})
-		return feebench.Sample{Deps: []int{1, paramsCount, 0}, Value: ns / nopNs}
+		return feebench.Sample{Deps: []any{1, paramsCount, 0}, Value: ns / nopNs}
 	}
 
 	maxParamsCount := getMaxNotifyArgsCount()
@@ -1044,7 +1044,7 @@ func genNotifyItemsCount(t *testing.T, chain *core.Blockchain, nopNs float64) []
 				itemsToPush: []any{item, "target"},
 			}, nil)
 		})
-		return feebench.Sample{Deps: []int{1, 1, depth}, Value: ns / nopNs}
+		return feebench.Sample{Deps: []any{1, 1, depth}, Value: ns / nopNs}
 	}
 
 	maxDepth := getMaxNotifyNestingDepth()

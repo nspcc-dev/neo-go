@@ -2,6 +2,7 @@ package feebench
 
 import (
 	"encoding/csv"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -25,7 +26,7 @@ func WriteCSV(t testing.TB, dir, name string, header []string, rows []Sample) {
 	for _, r := range rows {
 		record := make([]string, 0, len(r.Deps)+1)
 		for _, d := range r.Deps {
-			record = append(record, strconv.Itoa(d))
+			record = append(record, fmt.Sprint(d))
 		}
 		record = append(record, strconv.FormatFloat(r.Value, 'f', 6, 64))
 		require.NoError(t, w.Write(record))
