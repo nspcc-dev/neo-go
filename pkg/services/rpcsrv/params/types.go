@@ -38,6 +38,13 @@ type In struct {
 	Err *neorpc.Error `json:"-"`
 }
 
+// IsNotification returns true if In is a valid request without an ID. Such
+// requests must not be answered, see
+// https://www.jsonrpc.org/specification#notification.
+func (in *In) IsNotification() bool {
+	return in.Err == nil && in.JSONRPC == neorpc.JSONRPCVersion && len(in.Method) != 0 && in.RawID == nil
+}
+
 // Batch represents a standard JSON-RPC 2.0
 // batch: https://www.jsonrpc.org/specification#batch.
 type Batch []In
@@ -77,7 +84,7 @@ func (r *Request) UnmarshalJSON(data []byte) error {
 		if len(batch) >= maxBatchSize {
 			return fmt.Errorf("%w: the number of requests in batch shouldn't exceed %d", ErrInvalidRequest, maxBatchSize)
 		}
-		in = NewIn()
+		in = &In{}
 		decodeErr := decoder.Decode(in)
 		if decodeErr != nil {
 			in.Err = neorpc.NewInvalidRequestError(decodeErr.Error())
@@ -98,9 +105,13 @@ func (r *Request) DecodeData(data io.ReadCloser) *neorpc.Error {
 	defer data.Close()
 
 	rawData := json.RawMessage{}
-	err := json.NewDecoder(data).Decode(&rawData)
+	decoder := json.NewDecoder(data)
+	err := decoder.Decode(&rawData)
 	if err != nil {
 		return neorpc.NewParseError(fmt.Sprintf("error parsing JSON payload: %s", err))
+	}
+	if _, err = decoder.Token(); !errors.Is(err, io.EOF) {
+		return neorpc.NewParseError("error parsing JSON payload: unexpected data after the request")
 	}
 
 	if err = r.UnmarshalJSON(rawData); err != nil {
