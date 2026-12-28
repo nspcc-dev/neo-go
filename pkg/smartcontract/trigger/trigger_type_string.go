@@ -10,25 +10,26 @@ func _() {
 	var x [1]struct{}
 	_ = x[OnPersist-1]
 	_ = x[PostPersist-2]
+	_ = x[System-3]
 	_ = x[Verification-32]
 	_ = x[Application-64]
 	_ = x[All-99]
 }
 
 const (
-	_Type_name_0 = "OnPersistPostPersist"
+	_Type_name_0 = "OnPersistPostPersistSystem"
 	_Type_name_1 = "Verification"
 	_Type_name_2 = "Application"
 	_Type_name_3 = "All"
 )
 
 var (
-	_Type_index_0 = [...]uint8{0, 9, 20}
+	_Type_index_0 = [...]uint8{0, 9, 20, 26}
 )
 
 func (i Type) String() string {
 	switch {
-	case 1 <= i && i <= 2:
+	case 1 <= i && i <= 3:
 		i -= 1
 		return _Type_name_0[_Type_index_0[i]:_Type_index_0[i+1]]
 	case i == 32:
