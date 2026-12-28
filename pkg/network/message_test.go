@@ -26,6 +26,28 @@ func TestMessageDecodeFuzzCases(t *testing.T) {
 	require.NotPanics(t, func() { _ = m.Decode(r) })
 }
 
+func TestMessageDecodeTrailingBytes(t *testing.T) {
+	data, err := testserdes.EncodeBinary(&payload.Ping{})
+	require.NoError(t, err)
+	data = append(data, 0)
+	compressed, err := compress(data)
+	require.NoError(t, err)
+
+	for _, msg := range []*Message{
+		{Command: CMDPing, compressedPayload: data},
+		{Command: CMDPing, Flags: Compressed, compressedPayload: compressed},
+	} {
+		w := io.NewBufBinWriter()
+		w.WriteB(byte(msg.Flags))
+		w.WriteB(byte(msg.Command))
+		w.WriteVarBytes(msg.compressedPayload)
+		require.NoError(t, w.Err)
+		decoded := new(Message)
+		require.ErrorContains(t, decoded.Decode(io.NewBinReaderFromBuf(w.Bytes())), "additional data")
+		require.Nil(t, decoded.Payload)
+	}
+}
+
 func TestEncodeDecodeVersion(t *testing.T) {
 	// message with tiny payload, shouldn't be compressed
 	expected := NewMessage(CMDVersion, &payload.Version{
