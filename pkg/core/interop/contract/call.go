@@ -131,20 +131,8 @@ func callExFromNative(ic *interop.Context, caller util.Uint160, cs *state.Contra
 	if md == nil {
 		return fmt.Errorf("method '%s' not found", name)
 	}
-	var whitelisted bool
-	if ic.PolicyChecker != nil {
-		if ic.PolicyChecker.IsBlocked(ic.DAO, cs.Hash) {
-			return fmt.Errorf("contract %s is blocked", cs.Hash.StringLE())
-		}
-		if ic.IsHardforkEnabled(config.HFFaun) {
-			fee := ic.PolicyChecker.WhitelistedFee(ic.DAO, cs.Hash, md.Offset)
-			if fee >= 0 {
-				if err := ic.VM.AddPicoGas(fee, true); err != nil {
-					return fmt.Errorf("%w executing whitelisted contract %s/%s/%d", err, cs.Hash.StringLE(), name, len(args))
-				}
-				whitelisted = true
-			}
-		}
+	if ic.PolicyChecker != nil && ic.PolicyChecker.IsBlocked(ic.DAO, cs.Hash) {
+		return fmt.Errorf("contract %s is blocked", cs.Hash.StringLE())
 	}
 
 	if len(args) != len(md.Parameters) {
@@ -195,7 +183,7 @@ func callExFromNative(ic *interop.Context, caller util.Uint160, cs *state.Contra
 		onUnloadedF = onUnloaded[0]
 	}
 	ic.VM.LoadNEFMethod(&cs.NEF, &cs.Manifest, caller, cs.Hash, f,
-		hasReturn, methodOff, initOff, onUnload, onUnloadedF, whitelisted)
+		hasReturn, methodOff, initOff, onUnload, onUnloadedF)
 
 	for e, i := ic.VM.Estack(), len(args)-1; i >= 0; i-- {
 		e.PushItem(args[i])

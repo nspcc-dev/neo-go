@@ -71,7 +71,7 @@ func benchInteropLoop(b *testing.B, e *neotest.Executor, script []byte, caller *
 		if caller != nil {
 			ic.VM.LoadNEFMethod(callerNEF, caller, util.Uint160{},
 				state.CreateContractHash(e.Validator.ScriptHash(), callerNEF.Checksum, caller.Name),
-				callflag.All, false, 0, -1, nil, nil, false)
+				callflag.All, false, 0, -1, nil, nil)
 		} else {
 			ic.VM.LoadScriptWithFlags(script, callflag.All)
 		}

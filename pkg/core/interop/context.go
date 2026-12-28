@@ -60,10 +60,6 @@ type PolicyChecker interface {
 	GetHardforkActivationHeight(hf config.Hardfork, d *dao.Simple, useCache bool) (uint32, bool)
 	// IsBlocked returns whether the provided account is blocked by network policy.
 	IsBlocked(d *dao.Simple, hash util.Uint160) bool
-	// WhitelistedFee returns whether the specified contract method is whitelisted.
-	// Non-negative return value defines the execution fee of a whitelisted method
-	// call in picoGAS units.
-	WhitelistedFee(d *dao.Simple, hash util.Uint160, offset int) int64
 }
 
 // Context represents context in which interops are executed.

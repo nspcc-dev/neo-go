@@ -61,13 +61,9 @@ func Call(ic *interop.Context) error {
 		return fmt.Errorf("missing call flags for native %d `%s` operation call: %05b vs %05b",
 			version, m.MD.Name, ic.VM.Context().GetCallFlags(), reqFlags)
 	}
-	// Filter out whitelisted contracts since the fee was already charged by the System.Contract.Call handler.
-	if !ic.IsHardforkEnabled(config.HFFaun) ||
-		ic.PolicyChecker == nil || ic.PolicyChecker.WhitelistedFee(ic.DAO, curr, m.MD.Offset) == -1 {
-		invokeFee := m.CPUFee*ic.BaseExecFee() + m.StorageFee*ic.BaseStorageFee()
-		if err := ic.VM.AddFemtoGas(invokeFee); err != nil {
-			return fmt.Errorf("%w executing %s/%s/%d", err, curr.StringLE(), m.MD.Name, len(m.MD.Parameters))
-		}
+	invokeFee := m.CPUFee*ic.BaseExecFee() + m.StorageFee*ic.BaseStorageFee()
+	if err := ic.VM.AddFemtoGas(invokeFee); err != nil {
+		return fmt.Errorf("%w executing %s/%s/%d", err, curr.StringLE(), m.MD.Name, len(m.MD.Parameters))
 	}
 	if m.CommitteeOnly {
 		var neo INEO

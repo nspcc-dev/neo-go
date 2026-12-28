@@ -57,9 +57,6 @@ type scriptContext struct {
 	// is fully unloaded from the VM's invocation stack iff there's no uncaught
 	// VM exception. It's OK for this function to panic.
 	onUnloaded ContextUnloadedCallback
-	// whitelisted denotes whether execution fee charging should be omitted for
-	// the current context.
-	whitelisted bool
 }
 
 // Context represents the current execution context of the VM.

@@ -3412,7 +3412,7 @@ func (bc *Blockchain) InitVerificationContext(ic *interop.Context, hash util.Uin
 		}
 		ic.Invocations[cs.Hash]++
 		ic.VM.LoadNEFMethod(&cs.NEF, &cs.Manifest, util.Uint160{}, hash, callflag.ReadOnly,
-			true, verifyOffset, initOffset, nil, nil, false)
+			true, verifyOffset, initOffset, nil, nil)
 	}
 	if len(witness.InvocationScript) != 0 {
 		err := scparser.IsScriptCorrect(witness.InvocationScript, nil)
