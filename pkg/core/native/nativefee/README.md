@@ -6,6 +6,7 @@ contract method prices.
 ## Content and format
 
 - `management_test.go` contains ContractManagement benchmark generators.
+- `crypto_test.go` contains CryptoLib benchmark generators.
 - `bench_test.go` sets up native contract benchmark contexts.
 - `prices_test.go` measures the NOP baseline and writes the generated CSV files.
 - `benchmark_results/<contract>/<method>.csv` contains measurements for one
@@ -16,6 +17,11 @@ divided by the NOP execution time. Other columns describe the measured parameter
 
 | Column | Meaning |
 | --- | --- |
+| `datalen` | Input data length in bytes. |
+| `iscompact` | Recovery signature format: `true` for compact EIP-2098 (64 bytes), `false` for expanded (65 bytes). |
+| `curvehash` | ECDSA curve/hash combination: `Secp256r1Sha256`, `Secp256k1Sha256`, `Secp256r1Keccak256`, or `Secp256k1Keccak256`. |
+| `pointtype` | BLS element type: `G1Affine`, `G1Jac`, `G2Affine`, `G2Jac`, or `GT`; deserialization uses only `G1Affine`, `G2Affine`, and `GT`. |
+| `pointtypes` | Types of the first and second BLS arguments, separated by `/`. |
 | `nefsize` | Serialized NEF size in bytes. |
 | `refsdelta` | Change in the VM reference counter. |
 | `methodnamelen` | Input method name length, or total permission method name length, in bytes. |

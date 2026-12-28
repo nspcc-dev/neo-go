@@ -50,6 +50,45 @@ func TestGenerateNativePriceCSV(t *testing.T) {
 }
 
 var dynamicGenerators = map[string][]depGenerator{
+	nativenames.CryptoLib + ".Sha256": {
+		{"datalen", genCryptoSHA256DataLen},
+	},
+	nativenames.CryptoLib + ".Ripemd160": {
+		{"datalen", genCryptoRIPEMD160DataLen},
+	},
+	nativenames.CryptoLib + ".Murmur32": {
+		{"datalen", genCryptoMurmur32DataLen},
+	},
+	nativenames.CryptoLib + ".Keccak256": {
+		{"datalen", genCryptoKeccak256DataLen},
+	},
+	nativenames.CryptoLib + ".VerifyWithEd25519": {
+		{"datalen", genCryptoVerifyWithEd25519DataLen},
+	},
+	nativenames.CryptoLib + ".VerifyWithECDsa": {
+		{"curvehash,datalen", genCryptoVerifyWithECDsa},
+	},
+	nativenames.CryptoLib + ".RecoverSecp256K1": {
+		{"iscompact", genCryptoRecoverSecp256K1IsCompact},
+	},
+	nativenames.CryptoLib + ".Bls12381Serialize": {
+		{"pointtype", genCryptoBLS12381SerializePointType},
+	},
+	nativenames.CryptoLib + ".Bls12381Deserialize": {
+		{"pointtype", genCryptoBLS12381DeserializePointType},
+	},
+	nativenames.CryptoLib + ".Bls12381Equal": {
+		{"pointtype", genCryptoBLS12381EqualPointType},
+	},
+	nativenames.CryptoLib + ".Bls12381Add": {
+		{"pointtypes", genCryptoBLS12381AddPointTypes},
+	},
+	nativenames.CryptoLib + ".Bls12381Mul": {
+		{"pointtype", genCryptoBLS12381MulPointType},
+	},
+	nativenames.CryptoLib + ".Bls12381Pairing": {
+		{"pointtypes", genCryptoBLS12381PairingPointTypes},
+	},
 	nativenames.Management + ".GetContract": {
 		{"nefsize", genManagementGetContractNEFSize},
 		{"refsdelta", func(t *testing.T, nopNs float64) []feebench.Sample {

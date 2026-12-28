@@ -1,0 +1,5 @@
+pointtypes,nops
+G1Affine/G2Affine,13266.156886
+G1Affine/G2Jac,13090.357021
+G1Jac/G2Affine,13022.393606
+G1Jac/G2Jac,13135.782552
