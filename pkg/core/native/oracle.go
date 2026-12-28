@@ -11,8 +11,10 @@ import (
 
 	"github.com/nspcc-dev/neo-go/pkg/config"
 	"github.com/nspcc-dev/neo-go/pkg/core/dao"
+	"github.com/nspcc-dev/neo-go/pkg/core/fee"
 	"github.com/nspcc-dev/neo-go/pkg/core/interop"
 	"github.com/nspcc-dev/neo-go/pkg/core/interop/contract"
+	"github.com/nspcc-dev/neo-go/pkg/core/interop/interopnames"
 	"github.com/nspcc-dev/neo-go/pkg/core/native/nativeids"
 	"github.com/nspcc-dev/neo-go/pkg/core/native/nativenames"
 	"github.com/nspcc-dev/neo-go/pkg/core/native/noderoles"
@@ -22,20 +24,23 @@ import (
 	"github.com/nspcc-dev/neo-go/pkg/crypto/hash"
 	"github.com/nspcc-dev/neo-go/pkg/crypto/keys"
 	"github.com/nspcc-dev/neo-go/pkg/encoding/bigint"
+	"github.com/nspcc-dev/neo-go/pkg/io"
 	"github.com/nspcc-dev/neo-go/pkg/smartcontract"
 	"github.com/nspcc-dev/neo-go/pkg/smartcontract/callflag"
 	"github.com/nspcc-dev/neo-go/pkg/smartcontract/manifest"
 	"github.com/nspcc-dev/neo-go/pkg/util"
 	"github.com/nspcc-dev/neo-go/pkg/vm"
+	"github.com/nspcc-dev/neo-go/pkg/vm/opcode"
 	"github.com/nspcc-dev/neo-go/pkg/vm/stackitem"
 )
 
 // Oracle represents Oracle native contract.
 type Oracle struct {
 	interop.ContractMD
-	GAS   IGAS
-	NEO   INEO
-	Desig IDesignate
+	GAS    IGAS
+	NEO    INEO
+	Desig  IDesignate
+	Policy IPolicy
 
 	oracleScript []byte
 
@@ -394,13 +399,68 @@ func (o *Oracle) request(ic *interop.Context, args []stackitem.Item) stackitem.I
 	return stackitem.Null{}
 }
 
+// minimumResponseGas estimates an empty response with a no-op four-argument callback.
+func (o *Oracle) minimumResponseGas(ic *interop.Context) (int64, error) {
+	if !ic.IsHardforkEnabled(config.HFIara) {
+		return MinimumResponseGas, nil
+	}
+	nodes, _, err := o.Desig.GetDesignatedByRole(ic.DAO, noderoles.Oracle, ic.PersistingBlockHeight())
+	if err != nil {
+		return 0, err
+	}
+	if len(nodes) == 0 {
+		return MinimumResponseGas, nil
+	}
+
+	script, err := smartcontract.CreateDefaultMultiSigRedeemScript(nodes)
+	if err != nil {
+		return 0, err
+	}
+	base := ic.BaseExecFee()
+	multisig, witnessSize := fee.Calculate(base, script, func(hf *config.Hardfork) bool {
+		return ic.IsHardforkEnabled(*hf)
+	})
+	// Serialize the response with only the empty native witness. The multisig
+	// witness has its own length prefixes and fits in the same witness count byte.
+	tx := transaction.New(o.oracleScript, 0)
+	tx.Signers = make([]transaction.Signer, 2)
+	tx.Attributes = []transaction.Attribute{{Type: transaction.OracleResponseT, Value: &transaction.OracleResponse{}}}
+	tx.Scripts = []transaction.Witness{{}}
+	size := io.GetVarSize(tx) + witnessSize
+
+	price := func(op opcode.Opcode) int64 { return fee.OpcodeV1(base, op, nil) }
+	syscall := func(name string) int64 {
+		return base * ic.SyscallPrice(ic.GetFunction(interopnames.ToID([]byte(name))))
+	}
+	wrapper := price(opcode.PUSH0) + price(opcode.SYSCALL) + price(opcode.RET) + syscall(interopnames.SystemContractCallNative)
+	md := o.HFSpecificContractMD(new(config.HFIara))
+	verify, _ := md.GetMethod("verify", 0)
+	finish, _ := md.GetMethod("finish", 0)
+	// Verification and application execute separately, so round each fee independently.
+	verifyFee := vm.FemtoGasToDatoshiInt64(wrapper + verify.CPUFee*base)
+	callback := fee.OpcodeV1(base, opcode.INITSLOT, &vm.OpcodePriceParams{Length: 4}) + price(opcode.RET)
+	call := price(opcode.NEWARRAY0) + price(opcode.PUSH15) + 2*price(opcode.PUSHDATA1) +
+		price(opcode.SYSCALL) + syscall(interopnames.SystemContractCall)
+	finishFee := vm.FemtoGasToDatoshiInt64(wrapper + finish.CPUFee*base + call + callback)
+
+	// Policy limits and the 32-node cap keep all intermediate values within int64.
+	total := multisig + verifyFee + finishFee + int64(size)*o.Policy.GetFeePerByteInternal(ic.DAO) +
+		o.Policy.GetAttributeFeeInternal(ic.DAO, transaction.OracleResponseT)
+	const unit = 1_000_000
+	return max(MinimumResponseGas, (2*total+unit-1)/unit*unit), nil
+}
+
 // RequestInternal processes an oracle request. It expects gas to be an int64 value.
 func (o *Oracle) RequestInternal(ic *interop.Context, url string, filter *string, cb string, userData stackitem.Item, gas *big.Int) error {
 	if len(url) > maxURLLength || (filter != nil && len(*filter) > maxFilterLength) || len(cb) > maxCallbackLength {
 		return ErrBigArgument
 	}
 	iGas := gas.Int64()
-	if iGas < MinimumResponseGas {
+	minimum, err := o.minimumResponseGas(ic)
+	if err != nil {
+		return err
+	}
+	if iGas < minimum {
 		return ErrLowResponseGas
 	}
 	if strings.HasPrefix(cb, "_") {
@@ -419,7 +479,7 @@ func (o *Oracle) RequestInternal(ic *interop.Context, url string, filter *string
 	ic.DAO.PutBigInt(o.ID, prefixRequestID, itemID)
 
 	// Should be executed from the contract.
-	_, err := ic.GetContract(ic.VM.GetCallingScriptHash())
+	_, err = ic.GetContract(ic.VM.GetCallingScriptHash())
 	if err != nil {
 		return err
 	}
