@@ -10,6 +10,7 @@ import (
 	iocore "io"
 	"maps"
 	"math/big"
+	"slices"
 	"sync"
 
 	"github.com/nspcc-dev/neo-go/pkg/config/limits"
@@ -242,7 +243,10 @@ func (dao *Simple) GetTokenTransferLog(acc util.Uint160, newestTimestamp uint64,
 		}
 		return nil, err
 	}
-	return &state.TokenTransferLog{Raw: value}, nil
+	// The value may belong to the lower-level cache and get persisted at any
+	// moment, so it must not be changed. Clip it to force Append to allocate a
+	// new buffer.
+	return &state.TokenTransferLog{Raw: slices.Clip(value)}, nil
 }
 
 // PutTokenTransferLog saves the given transfer log in the cache.

@@ -2,6 +2,7 @@ package dao
 
 import (
 	"encoding/binary"
+	"math/big"
 	"testing"
 
 	"github.com/nspcc-dev/neo-go/internal/random"
@@ -398,6 +399,53 @@ func BenchmarkStoreAsTransaction(b *testing.B) {
 		err := dao.StoreAsTransaction(tx, 1, aer)
 		if err != nil {
 			b.FailNow()
+		}
+	}
+}
+
+// Appending to a log retrieved via an upper DAO must not change the value stored
+// in the lower one since the latter can be persisted before the upper DAO is.
+func TestTokenTransferLogAppendUpperDAO(t *testing.T) {
+	var (
+		acc   = random.Uint160()
+		tr17  = &state.NEP17Transfer{Amount: big.NewInt(1)}
+		tr11  = &state.NEP11Transfer{NEP17Transfer: *tr17, ID: []byte{1, 2, 3}}
+		lower = NewSimple(storage.NewMemoryStore(), false)
+	)
+	checkLower := func(t *testing.T, isNEP11 bool, expected int) {
+		var actual int
+		lg, err := lower.GetTokenTransferLog(acc, 0, 0, isNEP11)
+		require.NoError(t, err)
+		if isNEP11 {
+			_, err = lg.ForEachNEP11(func(*state.NEP11Transfer) (bool, error) {
+				actual++
+				return true, nil
+			})
+		} else {
+			_, err = lg.ForEachNEP17(func(*state.NEP17Transfer) (bool, error) {
+				actual++
+				return true, nil
+			})
+		}
+		require.NoError(t, err)
+		require.Equal(t, expected, actual)
+	}
+	for _, isNEP11 := range []bool{false, true} {
+		for i := range state.TokenTransferBatchSize {
+			upper := lower.GetPrivate()
+			lg, err := upper.GetTokenTransferLog(acc, 0, 0, isNEP11)
+			require.NoError(t, err)
+			if isNEP11 {
+				require.NoError(t, lg.Append(tr11))
+			} else {
+				require.NoError(t, lg.Append(tr17))
+			}
+			upper.PutTokenTransferLog(acc, 0, 0, isNEP11, lg)
+			checkLower(t, isNEP11, i)
+
+			_, err = upper.Persist()
+			require.NoError(t, err)
+			checkLower(t, isNEP11, i+1)
 		}
 	}
 }
