@@ -1,6 +1,7 @@
 package mpt
 
 import (
+	"bytes"
 	"encoding/binary"
 	"testing"
 
@@ -186,6 +187,9 @@ func TestBillet_RestoreHashNode(t *testing.T) {
 			expected := b
 			expected.Children[3].(*HashNode).Collapsed = true
 			check(t, tr, b, l, 1)
+			stored, err := tr.Store.Get(makeStorageKey(l.Hash()))
+			require.NoError(t, err)
+			expectedStored := bytes.Clone(stored)
 
 			// Restore another node with the same hash => no error expected, refcount should be incremented.
 			// Branch node should be collapsed.
@@ -193,6 +197,8 @@ func TestBillet_RestoreHashNode(t *testing.T) {
 			res := NewHashNode(b.Hash())
 			res.Collapsed = true
 			check(t, tr, res, l, 2)
+			// Old value may be used by Persist at this moment, so it must not be changed.
+			require.Equal(t, expectedStored, stored)
 		})
 	})
 
