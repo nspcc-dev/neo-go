@@ -38,6 +38,7 @@ import (
 	"github.com/nspcc-dev/neo-go/pkg/core/transaction"
 	"github.com/nspcc-dev/neo-go/pkg/crypto/hash"
 	"github.com/nspcc-dev/neo-go/pkg/crypto/keys"
+	"github.com/nspcc-dev/neo-go/pkg/encoding/address"
 	"github.com/nspcc-dev/neo-go/pkg/encoding/bigint"
 	"github.com/nspcc-dev/neo-go/pkg/io"
 	"github.com/nspcc-dev/neo-go/pkg/neorpc"
@@ -3087,6 +3088,52 @@ func TestClient_GetBlockHeader(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, expectedRes, h)
 	})
+}
+
+func TestClient_ZeroAmountTransfers(t *testing.T) {
+	chain, _, httpSrv := initServerWithInMemoryChain(t)
+
+	c, err := rpcclient.New(context.Background(), httpSrv.URL, rpcclient.Options{})
+	require.NoError(t, err)
+	t.Cleanup(c.Close)
+	require.NoError(t, c.Init())
+
+	acc := wallet.NewAccountFromPrivateKey(testchain.PrivateKeyByID(0))
+	sender := acc.ScriptHash()
+	recipient := util.Uint160{1, 2, 3}
+	act, err := actor.NewSimple(c, acc)
+	require.NoError(t, err)
+	neoToken := neo.New(act)
+
+	txSelf, err := neoToken.TransferTransaction(sender, sender, big.NewInt(0), nil)
+	require.NoError(t, err)
+	txOther, err := neoToken.TransferTransaction(sender, recipient, big.NewInt(0), nil)
+	require.NoError(t, err)
+	b := testchain.NewBlock(t, chain, 1, 0, txSelf, txOther)
+	_, err = c.SubmitBlock(*b)
+	require.NoError(t, err)
+
+	transfer := func(tx *transaction.Transaction, counterparty util.Uint160) result.NEP17Transfer {
+		return result.NEP17Transfer{
+			Timestamp: b.Timestamp,
+			Asset:     nativehashes.NeoToken,
+			Address:   address.Uint160ToString(counterparty),
+			Amount:    "0",
+			Index:     b.Index,
+			TxHash:    tx.Hash(),
+		}
+	}
+	check := func(t *testing.T, acc util.Uint160, sent, received []result.NEP17Transfer) {
+		res, err := c.GetNEP17Transfers(acc, &b.Timestamp, &b.Timestamp, nil, nil)
+		require.NoError(t, err)
+		notNEO := func(tr result.NEP17Transfer) bool { return tr.Asset != nativehashes.NeoToken } // Claimed GAS.
+		require.ElementsMatch(t, sent, slices.DeleteFunc(res.Sent, notNEO))
+		require.ElementsMatch(t, received, slices.DeleteFunc(res.Received, notNEO))
+	}
+	check(t, sender,
+		[]result.NEP17Transfer{transfer(txSelf, sender), transfer(txOther, recipient)},
+		[]result.NEP17Transfer{transfer(txSelf, sender)})
+	check(t, recipient, nil, []result.NEP17Transfer{transfer(txOther, sender)})
 }
 
 func TestClient_TemporaryStorage(t *testing.T) {

@@ -1493,7 +1493,7 @@ func (s *Server) getTokenTransfers(ps params.Params, isNEP11 bool) (any, *neorpc
 		if !tr.Counterparty.Equals(util.Uint160{}) {
 			transfer.Address = address.Uint160ToString(tr.Counterparty)
 		}
-		if tr.Amount.Sign() > 0 { // token was received
+		if tr.Received {
 			transfer.Amount = tr.Amount.String()
 			received = &result.NEP17Transfer{}
 			*received = transfer // Make a copy, transfer is to be modified below.

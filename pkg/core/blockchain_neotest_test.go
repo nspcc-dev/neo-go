@@ -3234,6 +3234,7 @@ func TestBlockchain_SaveInvocations(t *testing.T) {
 			Counterparty: acc.ScriptHash(),
 			Amount:       big.NewInt(amount),
 			Block:        topBlock.Index,
+			Received:     true,
 			Timestamp:    topBlock.Timestamp,
 			Tx:           txHash,
 		}}, received)
