@@ -151,7 +151,7 @@ the transaction is already on chain.
 
 ##### `getstateroot`
 
-This method is able to accept state root hash instead of index, unlike the C# node
+This method is able to accept block hash instead of index, unlike the C# node
 where only index is accepted.
 
 ##### `getstorage`
