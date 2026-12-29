@@ -24,6 +24,7 @@ import (
 	"github.com/nspcc-dev/neo-go/pkg/smartcontract/manifest"
 	"github.com/nspcc-dev/neo-go/pkg/vm"
 	"github.com/nspcc-dev/neo-go/pkg/vm/stackitem"
+	"golang.org/x/text/encoding/unicode"
 )
 
 // Std represents an StdLib contract.
@@ -37,10 +38,13 @@ const stdMaxInputLength = 1024
 var (
 	// ErrInvalidBase is returned when the base is invalid.
 	ErrInvalidBase = errors.New("invalid base")
-	// ErrInvalidFormat is returned when the string is not a number.
+	// ErrInvalidFormat is returned when an input string has an invalid format.
 	ErrInvalidFormat = errors.New("invalid format")
 	// ErrTooBigInput is returned when the input exceeds the size limit.
 	ErrTooBigInput = errors.New("input is too big")
+
+	base64RawURLStrict = base64.RawURLEncoding.Strict()
+	base64StdStrict    = base64.StdEncoding.Strict()
 )
 
 func newStd() *Std {
@@ -354,17 +358,40 @@ func (s *Std) hexDecode(_ *interop.Context, args []stackitem.Item) stackitem.Ite
 }
 
 func (s *Std) base64UrlEncode(_ *interop.Context, args []stackitem.Item) stackitem.Item {
+	// C# Base64UrlEncoder.Encode takes a UTF-8 string and emits no padding.
 	src := toLimitedBytes(args[0])
-	result := base64.URLEncoding.EncodeToString(src)
+	if !utf8.Valid(src) {
+		panic(fmt.Errorf("%w: not UTF-8", stackitem.ErrInvalidValue))
+	}
+	result := base64.RawURLEncoding.EncodeToString(src)
 
 	return stackitem.NewByteArray([]byte(result))
 }
 
 func (s *Std) base64UrlDecode(_ *interop.Context, args []stackitem.Item) stackitem.Item {
-	src := stripSpaces(toLimitedString(args[0]))
-	result, err := base64.URLEncoding.DecodeString(src)
+	src := toLimitedString(args[0])
+	stripped := stripSpaces(src)
+	trimmed := strings.TrimRight(stripped, "=%")
+	var (
+		result []byte
+		err    error
+	)
+	if len(stripped)-len(trimmed) <= (4-len(trimmed)%4)%4 {
+		result, err = base64RawURLStrict.DecodeString(trimmed)
+	} else {
+		err = ErrInvalidFormat
+	}
+	if err != nil && len(src)%4 == 0 {
+		result, err = base64StdStrict.DecodeString(stripped)
+	}
 	if err != nil {
-		panic(err)
+		panic(ErrInvalidFormat)
+	}
+	if !utf8.Valid(result) {
+		result, err = unicode.UTF8.NewDecoder().Bytes(result)
+		if err != nil {
+			panic(err)
+		}
 	}
 
 	return stackitem.NewByteArray(result)
@@ -528,12 +555,12 @@ func (s *Std) ActiveIn() *config.Hardfork {
 	return nil
 }
 
-// stripSpaces removes all whitespace characters and tabulation characters from
-// string, ref. https://learn.microsoft.com/ru-ru/dotnet/api/system.convert.frombase64string?view=net-8.0#remarks.
+// stripSpaces removes whitespace characters ignored by .NET base64 decoders
+// (space, tab, CR, LF), ref. https://learn.microsoft.com/ru-ru/dotnet/api/system.convert.frombase64string?view=net-8.0#remarks.
 func stripSpaces(str string) string {
 	return strings.Map(func(r rune) rune {
 		switch r {
-		case ' ', '\t':
+		case ' ', '\t', '\r', '\n':
 			return -1
 		default:
 			return r
