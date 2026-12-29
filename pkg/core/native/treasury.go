@@ -3,6 +3,7 @@ package native
 import (
 	"github.com/nspcc-dev/neo-go/pkg/config"
 	"github.com/nspcc-dev/neo-go/pkg/core/dao"
+	"github.com/nspcc-dev/neo-go/pkg/core/fee"
 	"github.com/nspcc-dev/neo-go/pkg/core/interop"
 	"github.com/nspcc-dev/neo-go/pkg/core/native/nativeids"
 	"github.com/nspcc-dev/neo-go/pkg/core/native/nativenames"
@@ -30,7 +31,9 @@ func newTreasury() *Treasury {
 	defer t.BuildHFSpecificMD(t.ActiveIn())
 
 	desc := NewDescriptor("verify", smartcontract.BoolType)
-	md := NewMethodAndPrice(t.verify, (1<<5)*vm.OpcodePriceMultiplier, callflag.ReadStates)
+	md := NewMethodAndPrice(t.verify, (1<<5)*vm.OpcodePriceMultiplier, callflag.ReadStates, config.HFDefault, config.HFIara)
+	t.AddMethod(md, desc)
+	md = NewMethodAndPrice(t.verify, fee.DiskAccess, callflag.ReadStates, config.HFIara)
 	t.AddMethod(md, desc)
 
 	desc = NewDescriptor("onNEP11Payment", smartcontract.VoidType,
@@ -41,7 +44,9 @@ func newTreasury() *Treasury {
 	md = NewMethodAndPrice(t.onNEP11PaymentV0, (1<<5)*vm.OpcodePriceMultiplier, callflag.NoneFlag, config.HFDefault, config.HFHuyao)
 	t.AddMethod(md, desc)
 
-	md = NewMethodAndPrice(t.onNEP11PaymentV1, (1<<5)*vm.OpcodePriceMultiplier, callflag.NoneFlag, config.HFHuyao)
+	md = NewMethodAndPrice(t.onNEP11PaymentV1, (1<<5)*vm.OpcodePriceMultiplier, callflag.NoneFlag, config.HFHuyao, config.HFIara)
+	t.AddMethod(md, desc)
+	md = NewMethodAndPrice(t.onNEP11PaymentV1, 2479, callflag.NoneFlag, config.HFIara)
 	t.AddMethod(md, desc)
 
 	desc = NewDescriptor("onNEP17Payment", smartcontract.VoidType,
@@ -51,7 +56,9 @@ func newTreasury() *Treasury {
 	md = NewMethodAndPrice(t.onNEP17PaymentV0, (1<<5)*vm.OpcodePriceMultiplier, callflag.NoneFlag, config.HFDefault, config.HFHuyao)
 	t.AddMethod(md, desc)
 
-	md = NewMethodAndPrice(t.onNEP17PaymentV1, (1<<5)*vm.OpcodePriceMultiplier, callflag.NoneFlag, config.HFHuyao)
+	md = NewMethodAndPrice(t.onNEP17PaymentV1, (1<<5)*vm.OpcodePriceMultiplier, callflag.NoneFlag, config.HFHuyao, config.HFIara)
+	t.AddMethod(md, desc)
+	md = NewMethodAndPrice(t.onNEP17PaymentV1, 2791, callflag.NoneFlag, config.HFIara)
 	t.AddMethod(md, desc)
 
 	return t
