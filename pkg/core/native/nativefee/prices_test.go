@@ -76,6 +76,7 @@ var dynamicGenerators = map[string][]depGenerator{
 }
 
 type depGenerator struct {
+	// name contains comma-separated CSV column names.
 	name string
 	run  func(t *testing.T, nopNs float64) []feebench.Sample
 }
@@ -86,7 +87,7 @@ var staticGenerators = map[string]func(t *testing.T, nopNs float64) float64{
 
 func combineRows(t *testing.T, deps []depGenerator, nopNs float64) (header []string, rows []feebench.Sample) {
 	for _, dep := range deps {
-		header = append(header, dep.name)
+		header = append(header, strings.Split(dep.name, ",")...)
 	}
 	header = append(header, "nops")
 
