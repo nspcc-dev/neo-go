@@ -1,6 +1,7 @@
 package state
 
 import (
+	"fmt"
 	"math/big"
 	"math/rand/v2"
 	"testing"
@@ -88,6 +89,7 @@ func TestNEP17Transfer_DecodeBinary(t *testing.T) {
 		Counterparty: util.Uint160{5, 6, 7},
 		Amount:       big.NewInt(42),
 		Block:        12345,
+		Received:     true,
 		Timestamp:    54321,
 		Tx:           util.Uint256{8, 5, 3},
 	}
@@ -102,6 +104,7 @@ func TestNEP11Transfer_DecodeBinary(t *testing.T) {
 			Counterparty: util.Uint160{5, 6, 7},
 			Amount:       big.NewInt(42),
 			Block:        12345,
+			Received:     true,
 			Timestamp:    54321,
 			Tx:           util.Uint256{8, 5, 3},
 		},
@@ -111,10 +114,37 @@ func TestNEP11Transfer_DecodeBinary(t *testing.T) {
 	testserdes.EncodeDecodeBinary(t, expected, new(NEP11Transfer))
 }
 
+func TestNEP17Transfer_Direction(t *testing.T) {
+	for _, tc := range []struct {
+		amount   int64
+		received bool
+		encoded  []byte // Amount with its length.
+	}{
+		{amount: 1, received: true, encoded: []byte{1, 1}},
+		{amount: -1, received: false, encoded: []byte{1, 0xff}},
+		{amount: 0, received: true, encoded: []byte{1, 0}},
+		{amount: 0, received: false, encoded: []byte{0}},
+	} {
+		t.Run(fmt.Sprintf("%d, received=%t", tc.amount, tc.received), func(t *testing.T) {
+			expected := &NEP17Transfer{Amount: big.NewInt(tc.amount), Received: tc.received}
+			data, err := testserdes.EncodeBinary(expected)
+			require.NoError(t, err)
+			require.Equal(t, tc.encoded, data[len(data)-len(tc.encoded):])
+
+			actual := new(NEP17Transfer)
+			require.NoError(t, testserdes.DecodeBinary(data, actual))
+			require.Equal(t, tc.received, actual.Received)
+			require.Zero(t, expected.Amount.Cmp(actual.Amount))
+		})
+	}
+}
+
 func random17Transfer(r *rand.Rand) *NEP17Transfer {
+	amount := big.NewInt(int64(r.Uint64()))
 	return &NEP17Transfer{
-		Amount:       big.NewInt(int64(r.Uint64())),
+		Amount:       amount,
 		Block:        r.Uint32(),
+		Received:     amount.Sign() > 0,
 		Asset:        int32(random.Int(10, 10000000)),
 		Counterparty: random.Uint160(),
 		Tx:           random.Uint256(),
@@ -122,10 +152,12 @@ func random17Transfer(r *rand.Rand) *NEP17Transfer {
 }
 
 func random11Transfer(r *rand.Rand) *NEP11Transfer {
+	amount := big.NewInt(int64(r.Uint64()))
 	return &NEP11Transfer{
 		NEP17Transfer: NEP17Transfer{
-			Amount:       big.NewInt(int64(r.Uint64())),
+			Amount:       amount,
 			Block:        r.Uint32(),
+			Received:     amount.Sign() > 0,
 			Asset:        int32(random.Int(10, 10000000)),
 			Counterparty: random.Uint160(),
 			Tx:           random.Uint256(),

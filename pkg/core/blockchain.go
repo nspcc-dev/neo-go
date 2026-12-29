@@ -2383,6 +2383,7 @@ func (bc *Blockchain) processTokenTransfer(cache *dao.Simple, transCache map[uti
 	}
 	if !to.Equals(util.Uint160{}) {
 		nep17xfer.Counterparty = from
+		nep17xfer.Received = true
 		_ = appendTokenTransfer(cache, transCache, to, transfer, id, b.Index, b.Timestamp, isNEP11) // Nothing useful we can do.
 	}
 }

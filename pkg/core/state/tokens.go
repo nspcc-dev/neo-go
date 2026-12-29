@@ -32,6 +32,9 @@ type NEP17Transfer struct {
 	Amount *big.Int
 	// Block is a number of block when the event occurred.
 	Block uint32
+	// Received is true if tokens are received and false if they are sent. It matches
+	// the sign of a non-zero Amount.
+	Received bool
 	// Timestamp is the timestamp of the block where transfer occurred.
 	Timestamp uint64
 	// Tx is a hash the transaction.
@@ -198,6 +201,10 @@ func (t *NEP17Transfer) EncodeBinary(w *io.BinWriter) {
 	w.WriteU32LE(t.Block)
 	w.WriteU64LE(t.Timestamp)
 	amount := bigint.ToPreallocatedBytes(t.Amount, buf[:])
+	if len(amount) == 0 && t.Received {
+		// Zero has no sign, so use its non-canonical form for received tokens.
+		amount = append(amount, 0)
+	}
 	w.WriteVarBytes(amount)
 }
 
@@ -210,6 +217,7 @@ func (t *NEP17Transfer) DecodeBinary(r *io.BinReader) {
 	t.Timestamp = r.ReadU64LE()
 	amount := r.ReadVarBytes(bigint.MaxBytesLen)
 	t.Amount = bigint.FromBytes(amount)
+	t.Received = t.Amount.Sign() > 0 || t.Amount.Sign() == 0 && len(amount) != 0
 }
 
 // EncodeBinary implements the io.Serializable interface.

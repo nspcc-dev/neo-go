@@ -201,6 +201,9 @@ in the node's application configuration.
 ##### `getnep11transfers` and `getnep17transfers`
 `transfernotifyindex` is not tracked by NeoGo, thus this field is always zero.
 
+Zero-amount transfers saved by NeoGo 0.125.0 or older are always returned in `sent`,
+even for the receiving side. Resynchronize the node to fix this for old transfers.
+
 ##### `traverseiterator` and `terminatesession`
 
 NeoGo returns an error when it is unable to find a session or iterator, unlike 
