@@ -167,6 +167,10 @@ func TestStdLibJSON(t *testing.T) {
 			actual = s.jsonDeserialize(ic, []stackitem.Item{stackitem.Make("9007199254740993")})
 			require.Equal(t, stackitem.Make(9007199254740992), actual)
 
+			// Comments are skipped like in C#.
+			actual = s.jsonDeserialize(ic, []stackitem.Item{stackitem.Make("/*a*/[1,//b\n2]")})
+			require.Equal(t, stackitem.NewArray([]stackitem.Item{stackitem.Make(1), stackitem.Make(2)}), actual)
+
 			actual = s.jsonDeserialize(ic, []stackitem.Item{stackitem.Make(append(append([]byte("\""), []byte("\xed\xa0\x80")...), []byte("\"")...))}) // \ud800 -- high surrogate.
 			require.Equal(t, []byte{0xef, 0xbf, 0xbd, 0xef, 0xbf, 0xbd, 0xef, 0xbf, 0xbd}, actual.Value().([]byte))                                    // high surrogate parts are replaced by 0xEF 0xBF 0xBD sequence by the JSON library.
 
@@ -179,6 +183,13 @@ func TestStdLibJSON(t *testing.T) {
 		t.Run("Bad", func(t *testing.T) {
 			require.Panics(t, func() {
 				_ = s.jsonDeserialize(ic, []stackitem.Item{stackitem.Make("{]")})
+			})
+			// But a comment between a property name and its colon is not allowed, C# compat.
+			require.Panics(t, func() {
+				_ = s.jsonDeserialize(ic, []stackitem.Item{stackitem.Make(`{"a"/*c*/:1}`)})
+			})
+			require.Panics(t, func() {
+				_ = s.jsonDeserialize(ic, []stackitem.Item{stackitem.Make("[1/*x")})
 			})
 			require.Panics(t, func() {
 				_ = s.jsonDeserialize(ic, []stackitem.Item{stackitem.NewInterop(nil)})

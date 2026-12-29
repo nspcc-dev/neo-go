@@ -188,6 +188,10 @@ func itemToJSONString(it Item) ([]byte, error) {
 //	array -> Array
 //	map -> Map, keys are UTF-8
 func FromJSON(data []byte, maxCount int, bestIntPrecision bool) (Item, error) {
+	data, err := stripJSONComments(data)
+	if err != nil {
+		return nil, err
+	}
 	d := decoder{
 		Decoder:          *json.NewDecoder(bytes.NewReader(data)),
 		count:            maxCount,
@@ -203,6 +207,98 @@ func FromJSON(data []byte, maxCount int, bestIntPrecision bool) (Item, error) {
 		return nil, fmt.Errorf("%w: unexpected items", ErrInvalidValue)
 	}
 	return item, nil
+}
+
+// stripJSONComments removes `//` and `/* */` comments from data the same way
+// the C# JSON reader does: comments are allowed between any two tokens, but
+// not between a property name and its colon. Strings are left untouched. If
+// data has no comments, it is returned as is.
+func stripJSONComments(data []byte) ([]byte, error) {
+	// Find the first '/' outside of a string, if any.
+	inString := false
+	i := 0
+	for ; i < len(data); i++ {
+		if inString {
+			switch data[i] {
+			case '"':
+				inString = false
+			case '\\':
+				i++
+			}
+			continue
+		}
+		switch data[i] {
+		case '"':
+			inString = true
+		case '/':
+			goto found
+		}
+	}
+	return data, nil
+found:
+	stripped := make([]byte, 0, len(data))
+	stripped = append(stripped, data[:i]...)
+	for ; i < len(data); i++ {
+		switch data[i] {
+		case '"':
+			// Copy the string as is.
+			start := i
+			for i++; i < len(data); i++ {
+				switch data[i] {
+				case '\\':
+					i++
+				case '"':
+					stripped = append(stripped, data[start:i+1]...)
+					goto next
+				}
+			}
+			stripped = append(stripped, data[start:]...) // unterminated string, reported by the decoder
+			return stripped, nil
+		case '/':
+			if i+1 >= len(data) || data[i+1] != '/' && data[i+1] != '*' {
+				stripped = append(stripped, '/') // invalid token, reported by the decoder
+				continue
+			}
+			line := data[i+1] == '/'
+			end := i + 2
+			for end < len(data) && (line && data[end] != '\n' || !line && (data[end] != '*' || end+1 >= len(data) || data[end+1] != '/')) {
+				end++
+			}
+			if !line && end >= len(data) {
+				return nil, fmt.Errorf("%w: unterminated comment", ErrInvalidValue)
+			}
+			if !line {
+				end += 2 // skip the closing `*/`
+			}
+			// A comment is not allowed between a property name and its colon.
+			if isSpaceSeparatedColon(stripped, data[end:]) {
+				return nil, fmt.Errorf("%w: comment between a property name and a colon", ErrInvalidValue)
+			}
+			i = end - 1
+		default:
+			stripped = append(stripped, data[i])
+		}
+	next:
+	}
+	return stripped, nil
+}
+
+// isSpaceSeparatedColon reports whether a is a string and b starts with
+// whitespace followed by a colon.
+func isSpaceSeparatedColon(a, b []byte) bool {
+	if len(a) == 0 || a[len(a)-1] != '"' {
+		return false
+	}
+	for _, c := range b {
+		switch c {
+		case ' ', '\t', '\n', '\r':
+			continue
+		case ':':
+			return true
+		}
+		return false
+	}
+	return false
 }
 
 func (d *decoder) decode() (Item, error) {
