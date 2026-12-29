@@ -164,6 +164,6 @@ func TestStd_Deserialize_InvalidBoolean_Compat(t *testing.T) {
 
 	std.Invoke(t, false, "deserialize", []byte{byte(stackitem.BooleanT), 0})
 	std.Invoke(t, true, "deserialize", []byte{byte(stackitem.BooleanT), 1})
-	std.InvokeFail(t, "invalid boolean value: 2", "deserialize", []byte{byte(stackitem.BooleanT), 2})
-	std.InvokeFail(t, "invalid boolean value: 255", "deserialize", []byte{byte(stackitem.BooleanT), 0xff})
+	std.InvokeFail(t, "invalid value: boolean 2", "deserialize", []byte{byte(stackitem.BooleanT), 2})
+	std.InvokeFail(t, "invalid value: boolean 255", "deserialize", []byte{byte(stackitem.BooleanT), 0xff})
 }

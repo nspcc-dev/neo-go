@@ -258,7 +258,7 @@ func TestDeserializeBoolean(t *testing.T) {
 	}
 	for b := 2; b <= 255; b++ {
 		_, err := Deserialize([]byte{byte(BooleanT), byte(b)})
-		require.Error(t, err, "byte %d", b)
+		require.ErrorIs(t, err, ErrInvalidValue, "byte %d", b)
 	}
 }
 

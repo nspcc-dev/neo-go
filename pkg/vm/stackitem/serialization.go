@@ -339,7 +339,7 @@ func (r *deserContext) decodeBinary() Item {
 	case BooleanT:
 		var b = r.ReadB()
 		if b > 1 {
-			r.Err = fmt.Errorf("invalid boolean value: %d", b)
+			r.Err = fmt.Errorf("%w: boolean %d", ErrInvalidValue, b)
 			return nil
 		}
 		return NewBool(b == 1)
