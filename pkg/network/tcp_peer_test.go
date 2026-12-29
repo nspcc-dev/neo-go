@@ -4,6 +4,7 @@ import (
 	"net"
 	"testing"
 
+	"github.com/nspcc-dev/neo-go/pkg/network/capability"
 	"github.com/nspcc-dev/neo-go/pkg/network/payload"
 	"github.com/stretchr/testify/require"
 )
@@ -85,4 +86,29 @@ func TestPeerHandshake(t *testing.T) {
 	// Now regular messaging can proceed.
 	require.NoError(t, tcpS.EnqueueP2PMessage(&Message{}))
 	require.NoError(t, tcpC.EnqueueP2PMessage(&Message{}))
+}
+
+// PeerAddr is used by discovery concurrently with handshake, the test is only
+// useful with race detector enabled.
+func TestPeerAddrConcurrentHandshake(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer l.Close()
+	conn, err := net.Dial("tcp", l.Addr().String())
+	require.NoError(t, err)
+	defer conn.Close()
+
+	p := NewTCPPeer(conn, "", newTestServer(t, ServerConfig{}))
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for range 100 {
+			_ = p.PeerAddr()
+		}
+	}()
+	require.NoError(t, p.HandleVersion(&payload.Version{Capabilities: capability.Capabilities{
+		{Type: capability.TCPServer, Data: &capability.Server{Port: 123}},
+	}}))
+	<-done
+	require.Equal(t, "127.0.0.1:123", p.PeerAddr().String())
 }

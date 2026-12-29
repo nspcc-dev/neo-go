@@ -160,7 +160,12 @@ func (p *TCPPeer) writeMsg(msg *Message) error {
 func (p *TCPPeer) handleConn() {
 	var err error
 
-	p.server.register <- p
+	select {
+	case p.server.register <- p:
+	case <-p.server.quit:
+		p.conn.Close()
+		return
+	}
 
 	go p.handleQueues()
 	go p.handleIncoming()
@@ -297,7 +302,11 @@ drainloop:
 func (p *TCPPeer) StartProtocol() {
 	var err error
 
-	p.server.handshake <- p
+	select {
+	case p.server.handshake <- p:
+	case <-p.server.quit:
+		return
+	}
 
 	err = p.server.requestBlocksOrHeaders(p)
 	if err != nil {
@@ -454,9 +463,12 @@ func (p *TCPPeer) RemoteAddr() net.Addr {
 
 // PeerAddr implements the Peer interface.
 func (p *TCPPeer) PeerAddr() net.Addr {
-	remote := p.conn.RemoteAddr()
+	var (
+		remote  = p.conn.RemoteAddr()
+		version = p.Version()
+	)
 	// The network can be non-tcp in unit tests.
-	if p.version == nil || remote.Network() != "tcp" {
+	if version == nil || remote.Network() != "tcp" {
 		return p.RemoteAddr()
 	}
 	host, _, err := net.SplitHostPort(remote.String())
@@ -464,7 +476,7 @@ func (p *TCPPeer) PeerAddr() net.Addr {
 		return p.RemoteAddr()
 	}
 	var port uint16
-	for _, cpb := range p.version.Capabilities {
+	for _, cpb := range version.Capabilities {
 		if cpb.Type == capability.TCPServer {
 			port = cpb.Data.(*capability.Server).Port
 		}
@@ -485,7 +497,10 @@ func (p *TCPPeer) Disconnect(err error) {
 	p.finale.Do(func() {
 		close(p.done)
 		p.conn.Close()
-		p.server.unregister <- peerDrop{p, err}
+		select {
+		case p.server.unregister <- peerDrop{p, err}:
+		case <-p.server.quit:
+		}
 	})
 }
 

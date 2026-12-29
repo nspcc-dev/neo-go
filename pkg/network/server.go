@@ -319,14 +319,23 @@ func newServerFromConstructors(config ServerConfig, chain Ledger, stSync StateSy
 		s.PingInterval = defaultPingInterval
 	}
 
+	if s.Mux != nil {
+		if s.Mux.has(s.Net) {
+			return nil, fmt.Errorf("network %d is already served by the given Mux", s.Net)
+		}
+		s.Addresses = s.Mux.addresses()
+	}
 	if len(s.Addresses) == 0 {
 		return nil, errors.New("no bind addresses configured")
 	}
-	transports := make([]Transporter, len(s.Addresses))
-	for i, addr := range s.Addresses {
-		transports[i] = newTransport(s, addr.Address)
+	if s.Mux != nil {
+		s.transports = s.Mux.transports(s)
+	} else {
+		s.transports = make([]Transporter, len(s.Addresses))
+		for i, addr := range s.Addresses {
+			s.transports[i] = newTransport(s, addr.Address)
+		}
 	}
-	s.transports = transports
 	s.discovery = newDiscovery(
 		s.Seeds,
 		s.DialTimeout,
@@ -421,6 +430,10 @@ func (s *Server) Shutdown() {
 	<-s.runProtoFin
 	<-s.relayFin
 	<-s.runFin
+	// Some peers could be registered after the first pass.
+	for _, p := range s.getPeers(nil) {
+		p.Disconnect(errServerShutdown)
+	}
 	s.txHandlerLoopWG.Wait()
 	s.notaryRequestLoopWG.Wait()
 	s.extensiblePool.Stop()
