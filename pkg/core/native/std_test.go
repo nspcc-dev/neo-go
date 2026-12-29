@@ -167,14 +167,9 @@ func TestStdLibJSON(t *testing.T) {
 			actual = s.jsonDeserialize(ic, []stackitem.Item{stackitem.Make("9007199254740993")})
 			require.Equal(t, stackitem.Make(9007199254740992), actual)
 
-			actual = s.jsonDeserialize(ic, []stackitem.Item{stackitem.Make(append(append([]byte("\""), []byte("\xed\xa0\x80")...), []byte("\"")...))}) // \ud800 -- high surrogate.
-			require.Equal(t, []byte{0xef, 0xbf, 0xbd, 0xef, 0xbf, 0xbd, 0xef, 0xbf, 0xbd}, actual.Value().([]byte))                                    // high surrogate parts are replaced by 0xEF 0xBF 0xBD sequence by the JSON library.
-
-			actual = s.jsonDeserialize(ic, []stackitem.Item{stackitem.Make(append(append([]byte("\""), []byte("\xed\xb0\x80")...), []byte("\"")...))}) // \udc00 -- low surrogate.
-			require.Equal(t, []byte{0xef, 0xbf, 0xbd, 0xef, 0xbf, 0xbd, 0xef, 0xbf, 0xbd}, actual.Value().([]byte))
-
-			actual = s.jsonDeserialize(ic, []stackitem.Item{stackitem.Make(append(append([]byte("\""), []byte("\xed\xa0\xbd\xed\xb8\x80")...), []byte("\"")...))}) // \ud83d\ude00 -- a complete UTF-16 surrogate pair.
-			require.Equal(t, []byte{0xef, 0xbf, 0xbd, 0xef, 0xbf, 0xbd, 0xef, 0xbf, 0xbd, 0xef, 0xbf, 0xbd, 0xef, 0xbf, 0xbd, 0xef, 0xbf, 0xbd}, actual.Value().([]byte))
+			// \ud83d\ude00 -- a complete UTF-16 surrogate pair, C# compat.
+			actual = s.jsonDeserialize(ic, []stackitem.Item{stackitem.Make(`"\ud83d\ude00"`)})
+			require.Equal(t, []byte("\xf0\x9f\x98\x80"), actual.Value().([]byte))
 		})
 		t.Run("Bad", func(t *testing.T) {
 			require.Panics(t, func() {
@@ -183,6 +178,25 @@ func TestStdLibJSON(t *testing.T) {
 			require.Panics(t, func() {
 				_ = s.jsonDeserialize(ic, []stackitem.Item{stackitem.NewInterop(nil)})
 			})
+
+			// Invalid UTF-8 text and unpaired surrogate escapes are rejected by the C# reader
+			// instead of being replaced with U+FFFD.
+			// Raw bytes are built explicitly, since Go string literals can't hold invalid UTF-8 sequences.
+			quoted := func(b ...byte) string { return "\"" + string(b) + "\"" }
+			for _, js := range []string{
+				quoted(0xed, 0xa0, 0x80),                   // raw high surrogate
+				quoted(0xed, 0xb0, 0x80),                   // raw low surrogate
+				quoted(0xed, 0xa0, 0xbd, 0xed, 0xb8, 0x80), // raw surrogate pair (CESU-8)
+				`"\ud800"`,       // unpaired high surrogate escape
+				`"\udc00"`,       // unpaired low surrogate escape
+				`"\udc00\ud800"`, // surrogates in the wrong order
+				`"\ud83Dx"`,
+				`{"\ud800":1}`,
+			} {
+				require.Panics(t, func() {
+					_ = s.jsonDeserialize(ic, []stackitem.Item{stackitem.Make(js)})
+				}, js)
+			}
 			require.Panics(t, func() {
 				_ = s.jsonDeserialize(ic, []stackitem.Item{stackitem.Make("{\"z\":100500,\"z\":42}")})
 			})
