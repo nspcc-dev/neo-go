@@ -79,7 +79,7 @@ func initCheckMultisigVMNoArgs(container *transaction.Transaction, cfg func(*con
 		trigger.Verification,
 		fakechain.NewFakeChainWithCustomCfg(cfg),
 		dao.NewSimple(storage.NewMemoryStore(), false),
-		interop.DefaultBaseExecFee*vm.ExecFeeFactorMultiplier, native.DefaultStoragePrice*vm.ExecFeeFactorMultiplier, nil, nil, nil, nil,
+		interop.DefaultBaseExecFee*vm.ExecFeeFactorMultiplier, native.DefaultStoragePrice*vm.ExecFeeFactorMultiplier, nil, nil, nil, nil, nil, nil, nil,
 		container,
 		nil)
 	ic.Container = container

@@ -92,7 +92,7 @@ func TestAddBlock(t *testing.T) {
 	key[0] = byte(storage.DataExecutable)
 	for _, block := range blocks {
 		copy(key[1:], block.Hash().BytesBE())
-		_, err := bc.dao.Store.Get(key)
+		_, err := bc.dao.Store.Load().Get(key)
 		require.NoErrorf(t, err, "block %s not persisted", block.Hash())
 	}
 
@@ -222,14 +222,14 @@ func TestBlockchain_InitWithIncompleteStateJump(t *testing.T) {
 	require.NoError(t, bcSpout.AddHeaders(&b.Header))
 
 	// put storage items with STTemp prefix
-	batch := storage.NewMemCachedStore(bcSpout.dao.Store)
+	batch := storage.NewMemCachedStore(bcSpout.dao.Store.Load())
 	tempPrefix := storage.STTempStorage
 	if bcSpout.dao.Version.StoragePrefix == tempPrefix {
 		tempPrefix = storage.STStorage
 	}
 	bPrefix := make([]byte, 1)
 	bPrefix[0] = byte(bcSpout.dao.Version.StoragePrefix)
-	bcSpout.dao.Store.Seek(storage.SeekRange{Prefix: bPrefix}, func(k, v []byte) bool {
+	bcSpout.dao.Store.Load().Seek(storage.SeekRange{Prefix: bPrefix}, func(k, v []byte) bool {
 		key := bytes.Clone(k)
 		key[0] = byte(tempPrefix)
 		value := bytes.Clone(v)
@@ -246,41 +246,41 @@ func TestBlockchain_InitWithIncompleteStateJump(t *testing.T) {
 	// manually store statejump stage to check statejump recover process
 	bPrefix[0] = byte(storage.SYSStateChangeStage)
 	t.Run("invalid state jump stage format", func(t *testing.T) {
-		bcSpout.dao.Store.Put(bPrefix, []byte{0x01, 0x02})
-		checkNewBlockchainErr(t, boltCfg, bcSpout.dao.Store, "invalid state jump stage format")
+		bcSpout.dao.Store.Load().Put(bPrefix, []byte{0x01, 0x02})
+		checkNewBlockchainErr(t, boltCfg, bcSpout.dao.Store.Load(), "invalid state jump stage format")
 	})
 	t.Run("missing state sync point", func(t *testing.T) {
-		bcSpout.dao.Store.Put(bPrefix, []byte{byte(stateJumpStarted)})
-		checkNewBlockchainErr(t, boltCfg, bcSpout.dao.Store, "failed to get state sync point from the storage")
+		bcSpout.dao.Store.Load().Put(bPrefix, []byte{byte(stateJumpStarted)})
+		checkNewBlockchainErr(t, boltCfg, bcSpout.dao.Store.Load(), "failed to get state sync point from the storage")
 	})
 	t.Run("invalid RemoveUntraceableBlocks setting", func(t *testing.T) {
-		bcSpout.dao.Store.Put(bPrefix, []byte{byte(stateJumpStarted)})
+		bcSpout.dao.Store.Load().Put(bPrefix, []byte{byte(stateJumpStarted)})
 		point := make([]byte, 4)
 		binary.LittleEndian.PutUint32(point, uint32(stateSyncPoint))
-		bcSpout.dao.Store.Put([]byte{byte(storage.SYSStateSyncPoint)}, point)
+		bcSpout.dao.Store.Load().Put([]byte{byte(storage.SYSStateSyncPoint)}, point)
 		checkNewBlockchainErr(t, func(c *config.Config) {
 			boltCfg(c)
 			c.ApplicationConfiguration.RemoveUntraceableBlocks = false
-		}, bcSpout.dao.Store, "P2PStateExchangeExtensions can be enabled either on MPT-complete node")
+		}, bcSpout.dao.Store.Load(), "P2PStateExchangeExtensions can be enabled either on MPT-complete node")
 	})
 	t.Run("invalid state sync point", func(t *testing.T) {
-		bcSpout.dao.Store.Put(bPrefix, []byte{byte(stateJumpStarted)})
+		bcSpout.dao.Store.Load().Put(bPrefix, []byte{byte(stateJumpStarted)})
 		point := make([]byte, 4)
 		binary.LittleEndian.PutUint32(point, bcSpout.lastHeaderIndex()+1)
-		bcSpout.dao.Store.Put([]byte{byte(storage.SYSStateSyncPoint)}, point)
-		checkNewBlockchainErr(t, boltCfg, bcSpout.dao.Store, "invalid state sync point")
+		bcSpout.dao.Store.Load().Put([]byte{byte(storage.SYSStateSyncPoint)}, point)
+		checkNewBlockchainErr(t, boltCfg, bcSpout.dao.Store.Load(), "invalid state sync point")
 	})
 	for _, stage := range []stateChangeStage{stateJumpStarted, newStorageItemsAdded, staleBlocksRemoved, 0x03} {
 		t.Run(fmt.Sprintf("state jump stage %d", stage), func(t *testing.T) {
-			bcSpout.dao.Store.Put(bPrefix, []byte{byte(stage)})
+			bcSpout.dao.Store.Load().Put(bPrefix, []byte{byte(stage)})
 			point := make([]byte, 4)
 			binary.LittleEndian.PutUint32(point, uint32(stateSyncPoint))
-			bcSpout.dao.Store.Put([]byte{byte(storage.SYSStateSyncPoint)}, point)
+			bcSpout.dao.Store.Load().Put([]byte{byte(storage.SYSStateSyncPoint)}, point)
 			var errText string
 			if stage == 0x03 {
 				errText = "unknown state jump stage"
 			}
-			checkNewBlockchainErr(t, spountCfg, bcSpout.dao.GetPrivate().Store, errText) // don't persist changes since bcSpout.dao.Store will be reused by subsequent tests.
+			checkNewBlockchainErr(t, spountCfg, bcSpout.dao.GetPrivate().Store.Load(), errText) // don't persist changes since bcSpout.dao.Store will be reused by subsequent tests.
 		})
 	}
 }

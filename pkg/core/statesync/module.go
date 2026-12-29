@@ -316,6 +316,7 @@ func (s *Module) defineSyncStage() error {
 	}
 
 	// check MPT sync stage
+	store := s.dao.Store.Load()
 	if s.syncStage&headersSynced != 0 {
 		header, err := s.bc.GetHeader(s.bc.GetHeaderHash(s.syncPoint + 1))
 		if err != nil {
@@ -328,7 +329,7 @@ func (s *Module) defineSyncStage() error {
 		}
 		if s.mode == MPTBased {
 			s.billet = mpt.NewBillet(header.PrevStateRoot, mode,
-				TemporaryPrefix(s.dao.Version.StoragePrefix), s.dao.Store)
+				TemporaryPrefix(s.dao.Version.StoragePrefix), store)
 			s.log.Info("MPT billet initialized",
 				zap.Uint32("height", s.syncPoint),
 				zap.String("stateRoot", header.PrevStateRoot.StringBE()))
@@ -364,12 +365,12 @@ func (s *Module) defineSyncStage() error {
 			ckpt, err := s.dao.GetStateSyncCheckpoint()
 			if err != nil {
 				if errors.Is(err, storage.ErrKeyNotFound) {
-					s.localTrie = mpt.NewTrie(nil, mode, s.dao.Store)
+					s.localTrie = mpt.NewTrie(nil, mode, store)
 				} else {
 					return fmt.Errorf("failed to load checkpoint: %w", err)
 				}
 			} else {
-				s.localTrie = mpt.NewTrie(mpt.NewHashNode(ckpt.IntermediateRoot), mode, s.dao.Store)
+				s.localTrie = mpt.NewTrie(mpt.NewHashNode(ckpt.IntermediateRoot), mode, store)
 				s.lastStoredKey = ckpt.LastStoredKey
 				var w []transaction.Witness
 				if len(ckpt.Witness.VerificationScript) > 0 {
@@ -424,7 +425,8 @@ func (s *Module) getLatestSavedBlock(p uint32) uint32 {
 		key[0] = byte(TemporaryPrefix(s.dao.Version.StoragePrefix))
 		binary.LittleEndian.PutUint32(key[1:], uint32(s.policyID))
 		copy(key[5:], native.MaxTraceableBlocksKey)
-		si, err := s.dao.Store.Get(key)
+		store := s.dao.Store.Load()
+		si, err := store.Get(key)
 		if err != nil {
 			if errors.Is(err, storage.ErrKeyNotFound) {
 				// The only situation when it's possible is when state sync was already completed,
@@ -432,7 +434,7 @@ func (s *Module) getLatestSavedBlock(p uint32) uint32 {
 				// were already removed during state jump. Hence, we need to use the current DB
 				// prefix to retrieve MaxTraceableBlocks value.
 				key[0] = byte(TemporaryPrefix(storage.KeyPrefix(key[0])))
-				si, err = s.dao.Store.Get(key)
+				si, err = store.Get(key)
 			}
 			if err != nil {
 				panic(fmt.Errorf("failed to retrieve MaxTraceableBlock storage item from Policy contract storage by key %s at height %d: %w", hex.EncodeToString(key), p, err))
@@ -539,7 +541,7 @@ func (s *Module) AddBlock(block *block.Block) error {
 	}
 	s.blockHeight = block.Index
 	if s.blockHeight == s.syncPoint {
-		_, err := s.dao.Store.PersistSync()
+		_, err := s.dao.Store.Load().PersistSync()
 		if err != nil {
 			return fmt.Errorf("failed to persist last batch of blocks: %w", err)
 		}
@@ -585,7 +587,7 @@ func (s *Module) AddMPTNodes(nodes [][]byte) error {
 		}
 	}
 	if s.mptpool.Count() == 0 {
-		_, err := s.dao.Store.PersistSync()
+		_, err := s.dao.Store.Load().PersistSync()
 		if err != nil {
 			return fmt.Errorf("failed to persist last batch of MPT nodes: %w", err)
 		}
@@ -629,7 +631,8 @@ func (s *Module) AddContractStorageItems(kvs []storage.KeyValue) error {
 	for _, kv := range kvs {
 		batch[string(append([]byte{byte(prefix)}, kv.Key...))] = kv.Value
 	}
-	_ = s.dao.Store.PutChangeSet(nil, batch)
+	store := s.dao.Store.Load()
+	_ = store.PutChangeSet(nil, batch)
 	mptBatch := mpt.MapToMPTBatch(batch)
 	if _, err := s.localTrie.PutBatch(mptBatch); err != nil {
 		return fmt.Errorf("failed to apply MPT batch at %d: %w", s.syncPoint, err)
@@ -648,7 +651,7 @@ func (s *Module) AddContractStorageItems(kvs []storage.KeyValue) error {
 		Witness:          w,
 	}
 	s.dao.PutStateSyncCheckpoint(ckpt)
-	if _, err := s.dao.Store.PersistSync(); err != nil {
+	if _, err := store.PersistSync(); err != nil {
 		return fmt.Errorf("failed to persist checkpoint metadata: %w", err)
 	}
 	if !computedRoot.Equals(s.root.Root) {
@@ -798,7 +801,7 @@ func (s *Module) Traverse(root util.Uint256, process func(node mpt.Node, nodeByt
 	if s.bc.GetConfig().KeepOnlyLatestState || s.bc.GetConfig().RemoveUntraceableBlocks {
 		mode |= mpt.ModeLatest
 	}
-	b := mpt.NewBillet(root, mode, mpt.DummySTTempStoragePrefix, storage.NewMemCachedStore(s.dao.Store))
+	b := mpt.NewBillet(root, mode, mpt.DummySTTempStoragePrefix, storage.NewMemCachedStore(s.dao.Store.Load()))
 	return b.Traverse(func(pathToNode []byte, node mpt.Node, nodeBytes []byte) bool {
 		return process(node, nodeBytes)
 	}, false)
