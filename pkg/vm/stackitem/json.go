@@ -254,8 +254,14 @@ func (d *decoder) decode() (Item, error) {
 		//  * scientific notation, like 2.8e+22
 		//  * integers with fp notation, like 123.000
 		//  * numbers requiring more than 53 bits of mantissa
+		//
+		// Since Basilisk the C# node converts the double to its shortest
+		// round-trip decimal string and parses that string as a BigInteger,
+		// so the result is the decimal value of the shortest representation
+		// of the double, not the exact binary value of the double.
 		if d.bestIntPrecision {
-			f, _, err = big.ParseFloat(f.Text('e', -1), 10, MaxIntegerPrec, big.ToNearestEven)
+			f64, _ := f.Float64()
+			f, _, err = big.ParseFloat(strconv.FormatFloat(f64, 'e', -1, 64), 10, MaxIntegerPrec, big.ToNearestEven)
 			if err != nil {
 				return nil, fmt.Errorf("%w (malformed exp value for int)", ErrInvalidValue)
 			}
