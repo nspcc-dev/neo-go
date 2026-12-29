@@ -76,3 +76,35 @@ Prices apply from Iara. CPU coefficients use ×1000 NOP precision.
 `N` is the number of storage items deleted from the contract's storage. The
 per-item fee charges for cleanup work even if execution later faults and the
 deletions are rolled back.
+
+### CryptoLib
+
+| Method | Fee model | Basis |
+| --- | ---: | --- |
+| `sha256` | `2492 + 12 * N` | SHA-256 processing cost. |
+| `ripemd160` | `7105 + 78 * N` | RIPEMD-160 processing cost. |
+| `murmur32` | `831 + 7 * N` | MurmurHash3 processing cost. |
+| `keccak256` | `8700 + 52 * N` | Keccak-256 processing cost. |
+| `bls12381Serialize` | `70040` | Maximum measured serialization cost across point types: `70.040135 NOPs` for `G2Jac`, rounded up. |
+| `bls12381Deserialize` (`G1Affine`) | `1236305` | Measured deserialization cost: `1236.304574 NOPs`. |
+| `bls12381Deserialize` (`G2Affine`) | `1798068` | Measured deserialization cost: `1798.068431 NOPs`. |
+| `bls12381Deserialize` (`GT`) | `13531` | Measured deserialization cost: `13.531474 NOPs`. |
+| `bls12381Equal` | `16767` | Maximum measured comparison cost across point types: `16.766786 NOPs` for `G2Jac`, rounded up. |
+| `bls12381Add` | `53973` | Maximum measured addition cost across point types: `53.972876 NOPs` for `GT/GT`, rounded up. |
+| `bls12381Mul` (`G1Affine`, `G1Jac`) | `1304815` | Maximum measured G1 multiplication cost: `1304.814494 NOPs` for `G1Affine`, rounded up. |
+| `bls12381Mul` (`G2Affine`, `G2Jac`) | `2277354` | Maximum measured G2 multiplication cost: `2277.353690 NOPs` for `G2Jac`, rounded up. |
+| `bls12381Mul` (`GT`) | `13653433` | Measured multiplication cost: `13653.432491 NOPs`, rounded up. |
+| `bls12381Pairing` | `13266157` | Maximum measured pairing cost across point types: `13266.156886 NOPs` for `G1Affine/G2Affine`, rounded up. |
+| `verifyWithECDsa` (`Secp256r1Sha256`) | `1535527 + 12 * N` | Measured ECDSA base cost plus SHA-256 per-byte cost. |
+| `verifyWithECDsa` (`Secp256k1Sha256`) | `3537508 + 12 * N` | Measured ECDSA base cost plus SHA-256 per-byte cost. |
+| `verifyWithECDsa` (`Secp256r1Keccak256`) | `1538478 + 52 * N` | Measured ECDSA base cost plus Keccak-256 per-byte cost. |
+| `verifyWithECDsa` (`Secp256k1Keccak256`) | `3480015 + 52 * N` | Measured ECDSA base cost plus Keccak-256 per-byte cost. |
+| `verifyWithEd25519` | `1130698 + 28 * N` | Fitted Ed25519 verification cost, including SHA-512 processing of the message. |
+| `recoverSecp256K1` | `3189472` | Maximum measured recovery cost across signature formats: `3189.471245 NOPs` for the expanded format, rounded up. |
+
+`N` is the byte length of the `data` argument for `sha256`, `ripemd160`,
+`murmur32` and `keccak256`, or the `message` argument for `verifyWithECDsa`
+and `verifyWithEd25519`.
+
+`verifyWithECDsa` uses the fitted base coefficients from `models.ipynb` and reuses
+the per-byte coefficients of `sha256` and `keccak256`.

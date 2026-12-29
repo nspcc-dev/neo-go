@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math/big"
 
+	bls12381 "github.com/consensys/gnark-crypto/ecc/bls12-381"
 	"github.com/consensys/gnark-crypto/ecc/bls12-381/fr"
 	"github.com/decred/dcrd/dcrec/secp256k1/v4"
 	"github.com/decred/dcrd/dcrec/secp256k1/v4/ecdsa"
@@ -47,24 +48,39 @@ const (
 	Secp256r1Keccak256 NamedCurveHash = 123
 )
 
+// Per-byte execution fee coefficients since Iara.
+const (
+	sha256PricePerByte            = 12
+	ripemd160PricePerByte         = 78
+	murmur32PricePerByte          = 7
+	keccak256PricePerByte         = 52
+	verifyWithEd25519PricePerByte = 28
+)
+
 func newCrypto() *Crypto {
 	c := &Crypto{ContractMD: *interop.NewContractMD(nativenames.CryptoLib, nativeids.CryptoLib)}
 	defer c.BuildHFSpecificMD(c.ActiveIn())
 
 	desc := NewDescriptor("sha256", smartcontract.ByteArrayType,
 		manifest.NewParameter("data", smartcontract.ByteArrayType))
-	md := NewMethodAndPrice(c.sha256, (1<<15)*vm.OpcodePriceMultiplier, callflag.NoneFlag)
+	md := NewMethodAndPrice(c.sha256, (1<<15)*vm.OpcodePriceMultiplier, callflag.NoneFlag, config.HFDefault, config.HFIara)
+	c.AddMethod(md, desc)
+	md = NewMethodAndPrice(c.sha256, 2492, callflag.NoneFlag, config.HFIara)
 	c.AddMethod(md, desc)
 
 	desc = NewDescriptor("ripemd160", smartcontract.ByteArrayType,
 		manifest.NewParameter("data", smartcontract.ByteArrayType))
-	md = NewMethodAndPrice(c.ripemd160, (1<<15)*vm.OpcodePriceMultiplier, callflag.NoneFlag)
+	md = NewMethodAndPrice(c.ripemd160, (1<<15)*vm.OpcodePriceMultiplier, callflag.NoneFlag, config.HFDefault, config.HFIara)
+	c.AddMethod(md, desc)
+	md = NewMethodAndPrice(c.ripemd160, 7105, callflag.NoneFlag, config.HFIara)
 	c.AddMethod(md, desc)
 
 	desc = NewDescriptor("murmur32", smartcontract.ByteArrayType,
 		manifest.NewParameter("data", smartcontract.ByteArrayType),
 		manifest.NewParameter("seed", smartcontract.IntegerType))
-	md = NewMethodAndPrice(c.murmur32, (1<<13)*vm.OpcodePriceMultiplier, callflag.NoneFlag)
+	md = NewMethodAndPrice(c.murmur32, (1<<13)*vm.OpcodePriceMultiplier, callflag.NoneFlag, config.HFDefault, config.HFIara)
+	c.AddMethod(md, desc)
+	md = NewMethodAndPrice(c.murmur32, 831, callflag.NoneFlag, config.HFIara)
 	c.AddMethod(md, desc)
 
 	desc = NewDescriptor("verifyWithECDsa", smartcontract.BoolType,
@@ -88,47 +104,63 @@ func newCrypto() *Crypto {
 		manifest.NewParameter("pubkey", smartcontract.ByteArrayType),
 		manifest.NewParameter("signature", smartcontract.ByteArrayType),
 		manifest.NewParameter("curveHash", smartcontract.IntegerType))
-	md = NewMethodAndPrice(c.verifyWithECDsaV2, (1<<15)*vm.OpcodePriceMultiplier, callflag.NoneFlag, config.HFGorgon)
+	md = NewMethodAndPrice(c.verifyWithECDsaV2, (1<<15)*vm.OpcodePriceMultiplier, callflag.NoneFlag, config.HFGorgon, config.HFIara)
+	c.AddMethod(md, desc)
+	md = NewMethodAndPrice(c.verifyWithECDsaV2, 0, callflag.NoneFlag, config.HFIara)
 	c.AddMethod(md, desc)
 
 	desc = NewDescriptor("bls12381Serialize", smartcontract.ByteArrayType,
 		manifest.NewParameter("g", smartcontract.InteropInterfaceType))
-	md = NewMethodAndPrice(c.bls12381Serialize, (1<<19)*vm.OpcodePriceMultiplier, callflag.NoneFlag)
+	md = NewMethodAndPrice(c.bls12381Serialize, (1<<19)*vm.OpcodePriceMultiplier, callflag.NoneFlag, config.HFDefault, config.HFIara)
+	c.AddMethod(md, desc)
+	md = NewMethodAndPrice(c.bls12381Serialize, 70040, callflag.NoneFlag, config.HFIara)
 	c.AddMethod(md, desc)
 
 	desc = NewDescriptor("bls12381Deserialize", smartcontract.InteropInterfaceType,
 		manifest.NewParameter("data", smartcontract.ByteArrayType))
-	md = NewMethodAndPrice(c.bls12381Deserialize, (1<<19)*vm.OpcodePriceMultiplier, callflag.NoneFlag)
+	md = NewMethodAndPrice(c.bls12381Deserialize, (1<<19)*vm.OpcodePriceMultiplier, callflag.NoneFlag, config.HFDefault, config.HFIara)
+	c.AddMethod(md, desc)
+	md = NewMethodAndPrice(c.bls12381Deserialize, 0, callflag.NoneFlag, config.HFIara)
 	c.AddMethod(md, desc)
 
 	desc = NewDescriptor("bls12381Equal", smartcontract.BoolType,
 		manifest.NewParameter("x", smartcontract.InteropInterfaceType),
 		manifest.NewParameter("y", smartcontract.InteropInterfaceType))
-	md = NewMethodAndPrice(c.bls12381Equal, (1<<5)*vm.OpcodePriceMultiplier, callflag.NoneFlag)
+	md = NewMethodAndPrice(c.bls12381Equal, (1<<5)*vm.OpcodePriceMultiplier, callflag.NoneFlag, config.HFDefault, config.HFIara)
+	c.AddMethod(md, desc)
+	md = NewMethodAndPrice(c.bls12381Equal, 16767, callflag.NoneFlag, config.HFIara)
 	c.AddMethod(md, desc)
 
 	desc = NewDescriptor("bls12381Add", smartcontract.InteropInterfaceType,
 		manifest.NewParameter("x", smartcontract.InteropInterfaceType),
 		manifest.NewParameter("y", smartcontract.InteropInterfaceType))
-	md = NewMethodAndPrice(c.bls12381Add, (1<<19)*vm.OpcodePriceMultiplier, callflag.NoneFlag)
+	md = NewMethodAndPrice(c.bls12381Add, (1<<19)*vm.OpcodePriceMultiplier, callflag.NoneFlag, config.HFDefault, config.HFIara)
+	c.AddMethod(md, desc)
+	md = NewMethodAndPrice(c.bls12381Add, 53973, callflag.NoneFlag, config.HFIara)
 	c.AddMethod(md, desc)
 
 	desc = NewDescriptor("bls12381Mul", smartcontract.InteropInterfaceType,
 		manifest.NewParameter("x", smartcontract.InteropInterfaceType),
 		manifest.NewParameter("mul", smartcontract.ByteArrayType),
 		manifest.NewParameter("neg", smartcontract.BoolType))
-	md = NewMethodAndPrice(c.bls12381Mul, (1<<21)*vm.OpcodePriceMultiplier, callflag.NoneFlag)
+	md = NewMethodAndPrice(c.bls12381Mul, (1<<21)*vm.OpcodePriceMultiplier, callflag.NoneFlag, config.HFDefault, config.HFIara)
+	c.AddMethod(md, desc)
+	md = NewMethodAndPrice(c.bls12381Mul, 0, callflag.NoneFlag, config.HFIara)
 	c.AddMethod(md, desc)
 
 	desc = NewDescriptor("bls12381Pairing", smartcontract.InteropInterfaceType,
 		manifest.NewParameter("g1", smartcontract.InteropInterfaceType),
 		manifest.NewParameter("g2", smartcontract.InteropInterfaceType))
-	md = NewMethodAndPrice(c.bls12381Pairing, (1<<23)*vm.OpcodePriceMultiplier, callflag.NoneFlag)
+	md = NewMethodAndPrice(c.bls12381Pairing, (1<<23)*vm.OpcodePriceMultiplier, callflag.NoneFlag, config.HFDefault, config.HFIara)
+	c.AddMethod(md, desc)
+	md = NewMethodAndPrice(c.bls12381Pairing, 13266157, callflag.NoneFlag, config.HFIara)
 	c.AddMethod(md, desc)
 
 	desc = NewDescriptor("keccak256", smartcontract.ByteArrayType,
 		manifest.NewParameter("data", smartcontract.ByteArrayType))
-	md = NewMethodAndPrice(c.keccak256, (1<<15)*vm.OpcodePriceMultiplier, callflag.NoneFlag, config.HFCockatrice)
+	md = NewMethodAndPrice(c.keccak256, (1<<15)*vm.OpcodePriceMultiplier, callflag.NoneFlag, config.HFCockatrice, config.HFIara)
+	c.AddMethod(md, desc)
+	md = NewMethodAndPrice(c.keccak256, 8700, callflag.NoneFlag, config.HFIara)
 	c.AddMethod(md, desc)
 
 	desc = NewDescriptor("verifyWithEd25519", smartcontract.BoolType,
@@ -142,7 +174,9 @@ func newCrypto() *Crypto {
 		manifest.NewParameter("message", smartcontract.ByteArrayType),
 		manifest.NewParameter("pubkey", smartcontract.ByteArrayType),
 		manifest.NewParameter("signature", smartcontract.ByteArrayType))
-	md = NewMethodAndPrice(c.verifyWithEd25519V1, (1<<15)*vm.OpcodePriceMultiplier, callflag.NoneFlag, config.HFGorgon)
+	md = NewMethodAndPrice(c.verifyWithEd25519V1, (1<<15)*vm.OpcodePriceMultiplier, callflag.NoneFlag, config.HFGorgon, config.HFIara)
+	c.AddMethod(md, desc)
+	md = NewMethodAndPrice(c.verifyWithEd25519V1, 1130698, callflag.NoneFlag, config.HFIara)
 	c.AddMethod(md, desc)
 
 	desc = NewDescriptor("recoverSecp256K1", smartcontract.ByteArrayType,
@@ -151,52 +185,69 @@ func newCrypto() *Crypto {
 	md = NewMethodAndPrice(c.recoverSecp256K1, (1<<15)*vm.OpcodePriceMultiplier, callflag.NoneFlag, config.HFEchidna, config.HFHuyao)
 	c.AddMethod(md, desc)
 
-	md = NewMethodAndPrice(c.recoverSecp256K1, (1<<15)*vm.OpcodePriceMultiplier, callflag.NoneFlag, config.HFHuyao)
+	md = NewMethodAndPrice(c.recoverSecp256K1, (1<<15)*vm.OpcodePriceMultiplier, callflag.NoneFlag, config.HFHuyao, config.HFIara)
+	c.AddMethod(md, desc)
+	md = NewMethodAndPrice(c.recoverSecp256K1, 3189472, callflag.NoneFlag, config.HFIara)
 	c.AddMethod(md, desc)
 	return c
 }
 
-func (c *Crypto) sha256(_ *interop.Context, args []stackitem.Item) stackitem.Item {
+func (c *Crypto) sha256(ic *interop.Context, args []stackitem.Item) stackitem.Item {
 	bs, err := args[0].TryBytes()
 	if err != nil {
 		panic(err)
+	}
+	if ic.IsHardforkEnabled(config.HFIara) {
+		if err := ic.VM.AddFemtoGas(ic.BaseExecFee() * sha256PricePerByte * int64(len(bs))); err != nil {
+			panic(err)
+		}
 	}
 	return stackitem.NewByteArray(hash.Sha256(bs).BytesBE())
 }
 
-func (c *Crypto) ripemd160(_ *interop.Context, args []stackitem.Item) stackitem.Item {
+func (c *Crypto) ripemd160(ic *interop.Context, args []stackitem.Item) stackitem.Item {
 	bs, err := args[0].TryBytes()
 	if err != nil {
 		panic(err)
 	}
+	if ic.IsHardforkEnabled(config.HFIara) {
+		if err := ic.VM.AddFemtoGas(ic.BaseExecFee() * ripemd160PricePerByte * int64(len(bs))); err != nil {
+			panic(err)
+		}
+	}
 	return stackitem.NewByteArray(hash.RipeMD160(bs).BytesBE())
 }
 
-func (c *Crypto) murmur32(_ *interop.Context, args []stackitem.Item) stackitem.Item {
+func (c *Crypto) murmur32(ic *interop.Context, args []stackitem.Item) stackitem.Item {
 	bs, err := args[0].TryBytes()
 	if err != nil {
 		panic(err)
 	}
 	seed := toUint32(args[1])
+	if ic.IsHardforkEnabled(config.HFIara) {
+		if err := ic.VM.AddFemtoGas(ic.BaseExecFee() * murmur32PricePerByte * int64(len(bs))); err != nil {
+			panic(err)
+		}
+	}
 	h := murmur3.SeedSum32(seed, bs)
 	result := make([]byte, 4)
 	binary.LittleEndian.PutUint32(result, h)
 	return stackitem.NewByteArray(result)
 }
 
-func (c *Crypto) verifyWithECDsaV0(_ *interop.Context, args []stackitem.Item) stackitem.Item {
-	return verifyWithECDsaGeneric(args, false, false)
+func (c *Crypto) verifyWithECDsaV0(ic *interop.Context, args []stackitem.Item) stackitem.Item {
+	return verifyWithECDsaGeneric(ic, args, false, false)
 }
 
-func (c *Crypto) verifyWithECDsaV1(_ *interop.Context, args []stackitem.Item) stackitem.Item {
-	return verifyWithECDsaGeneric(args, true, false)
+func (c *Crypto) verifyWithECDsaV1(ic *interop.Context, args []stackitem.Item) stackitem.Item {
+	return verifyWithECDsaGeneric(ic, args, true, false)
 }
 
-func (c *Crypto) verifyWithECDsaV2(_ *interop.Context, args []stackitem.Item) stackitem.Item {
-	return verifyWithECDsaGeneric(args, true, true)
+func (c *Crypto) verifyWithECDsaV2(ic *interop.Context, args []stackitem.Item) stackitem.Item {
+	return verifyWithECDsaGeneric(ic, args, true, true)
 }
 
-func verifyWithECDsaGeneric(args []stackitem.Item, allowKeccak bool, panicOnInvalidFormat bool) stackitem.Item {
+func verifyWithECDsaGeneric(ic *interop.Context, args []stackitem.Item, allowKeccak bool, panicOnInvalidFormat bool) stackitem.Item {
 	msg, err := args[0].TryBytes()
 	if err != nil {
 		panic(fmt.Errorf("invalid message stackitem: %w", err))
@@ -212,6 +263,22 @@ func verifyWithECDsaGeneric(args []stackitem.Item, allowKeccak bool, panicOnInva
 	curve, hasher, err := curveHasherFromStackitem(args[3], allowKeccak)
 	if err != nil {
 		panic(fmt.Errorf("invalid curveHash stackitem: %w", err))
+	}
+	if ic.IsHardforkEnabled(config.HFIara) {
+		var base, perByte int64
+		switch NamedCurveHash(toInt64(args[3])) {
+		case Secp256r1Sha256:
+			base, perByte = 1535527, sha256PricePerByte
+		case Secp256k1Sha256:
+			base, perByte = 3537508, sha256PricePerByte
+		case Secp256r1Keccak256:
+			base, perByte = 1538478, keccak256PricePerByte
+		case Secp256k1Keccak256:
+			base, perByte = 3480015, keccak256PricePerByte
+		}
+		if err := ic.VM.AddFemtoGas(ic.BaseExecFee() * (base + perByte*int64(len(msg)))); err != nil {
+			panic(err)
+		}
 	}
 	hashToCheck := hasher(msg)
 	pkey, err := keys.NewPublicKeyFromBytes(pubkey, curve)
@@ -262,7 +329,7 @@ func (c *Crypto) verifyWithEd25519V1(ic *interop.Context, args []stackitem.Item)
 	return c.verifyWithEd25519Generic(ic, args, true)
 }
 
-func (c *Crypto) verifyWithEd25519Generic(_ *interop.Context, args []stackitem.Item, panicOnInvalidFormat bool) stackitem.Item {
+func (c *Crypto) verifyWithEd25519Generic(ic *interop.Context, args []stackitem.Item, panicOnInvalidFormat bool) stackitem.Item {
 	msg, err := args[0].TryBytes()
 	if err != nil {
 		panic(fmt.Errorf("invalid message stackitem: %w", err))
@@ -286,6 +353,11 @@ func (c *Crypto) verifyWithEd25519Generic(_ *interop.Context, args []stackitem.I
 			panic(fmt.Errorf("invalid pubkey length: expected %d, got %d", ed25519.PublicKeySize, len(pubkey)))
 		}
 		return stackitem.NewBool(false)
+	}
+	if ic.IsHardforkEnabled(config.HFIara) {
+		if err := ic.VM.AddFemtoGas(ic.BaseExecFee() * verifyWithEd25519PricePerByte * int64(len(msg))); err != nil {
+			panic(err)
+		}
 	}
 	return stackitem.NewBool(ed25519.Verify(pubkey, msg, signature))
 }
@@ -366,10 +438,26 @@ func (c *Crypto) bls12381Serialize(_ *interop.Context, args []stackitem.Item) st
 	return stackitem.NewByteArray(val.Bytes())
 }
 
-func (c *Crypto) bls12381Deserialize(_ *interop.Context, args []stackitem.Item) stackitem.Item {
+func (c *Crypto) bls12381Deserialize(ic *interop.Context, args []stackitem.Item) stackitem.Item {
 	buf, err := args[0].TryBytes()
 	if err != nil {
 		panic(fmt.Errorf("invalid serialized bls12381 point: %w", err))
+	}
+	if ic.IsHardforkEnabled(config.HFIara) {
+		var price int64
+		switch len(buf) {
+		case bls12381.SizeOfG1AffineCompressed:
+			price = 1236305
+		case bls12381.SizeOfG2AffineCompressed:
+			price = 1798068
+		case bls12381.SizeOfGT:
+			price = 13531
+		default:
+			panic(errors.New("invalid bls12381 point length"))
+		}
+		if err := ic.VM.AddFemtoGas(ic.BaseExecFee() * price); err != nil {
+			panic(err)
+		}
 	}
 	p := new(blsPoint)
 	err = p.FromBytes(buf)
@@ -425,7 +513,7 @@ func scalarFromBytes(bytes []byte, neg bool) (*fr.Element, error) {
 	return alpha, nil
 }
 
-func (c *Crypto) bls12381Mul(_ *interop.Context, args []stackitem.Item) stackitem.Item {
+func (c *Crypto) bls12381Mul(ic *interop.Context, args []stackitem.Item) stackitem.Item {
 	a, okA := args[0].(*stackitem.Interop).Value().(blsPoint)
 	if !okA {
 		panic("multiplier is not a bls12381 point")
@@ -444,6 +532,23 @@ func (c *Crypto) bls12381Mul(_ *interop.Context, args []stackitem.Item) stackite
 	}
 	alphaBi := new(big.Int)
 	alpha.BigInt(alphaBi)
+
+	if ic.IsHardforkEnabled(config.HFIara) {
+		var price int64
+		switch a.point.(type) {
+		case *bls12381.G1Affine, *bls12381.G1Jac:
+			price = 1304815
+		case *bls12381.G2Affine, *bls12381.G2Jac:
+			price = 2277354
+		case *bls12381.GT:
+			price = 13653433
+		default:
+			panic(fmt.Errorf("mul: unexpected bls12381 point type: %T", a.point))
+		}
+		if err := ic.VM.AddFemtoGas(ic.BaseExecFee() * price); err != nil {
+			panic(err)
+		}
+	}
 
 	p, err := blsPointMul(a, alphaBi)
 	if err != nil {
@@ -466,10 +571,15 @@ func (c *Crypto) bls12381Pairing(_ *interop.Context, args []stackitem.Item) stac
 	return stackitem.NewInterop(p)
 }
 
-func (c *Crypto) keccak256(_ *interop.Context, args []stackitem.Item) stackitem.Item {
+func (c *Crypto) keccak256(ic *interop.Context, args []stackitem.Item) stackitem.Item {
 	bs, err := args[0].TryBytes()
 	if err != nil {
 		panic(err)
+	}
+	if ic.IsHardforkEnabled(config.HFIara) {
+		if err := ic.VM.AddFemtoGas(ic.BaseExecFee() * keccak256PricePerByte * int64(len(bs))); err != nil {
+			panic(err)
+		}
 	}
 	return stackitem.NewByteArray(Keccak256(bs).BytesBE())
 }

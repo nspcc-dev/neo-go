@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/consensys/gnark-crypto/ecc/bls12-381/fr"
+	"github.com/nspcc-dev/neo-go/pkg/core/block"
 	"github.com/nspcc-dev/neo-go/pkg/core/interop"
 	"github.com/nspcc-dev/neo-go/pkg/crypto/hash"
 	"github.com/nspcc-dev/neo-go/pkg/crypto/keys"
@@ -21,7 +22,7 @@ import (
 
 func TestSha256(t *testing.T) {
 	c := newCrypto()
-	ic := &interop.Context{VM: vm.New()}
+	ic := &interop.Context{VM: vm.New(), Block: &block.Block{}}
 
 	t.Run("bad arg type", func(t *testing.T) {
 		require.Panics(t, func() {
@@ -37,7 +38,7 @@ func TestSha256(t *testing.T) {
 // TestKeccak256_Compat is a C# node compatibility test with data taken from https://github.com/Jim8y/neo/blob/560d35783e428d31e3681eaa7ee9ed00a8a50d09/tests/Neo.UnitTests/SmartContract/Native/UT_CryptoLib.cs#L340
 func TestKeccak256_Compat(t *testing.T) {
 	c := newCrypto()
-	ic := &interop.Context{VM: vm.New()}
+	ic := &interop.Context{VM: vm.New(), Block: &block.Block{}}
 
 	t.Run("good", func(t *testing.T) {
 		testCases := []struct {
@@ -88,7 +89,7 @@ func TestKeccak256_Compat(t *testing.T) {
 
 func TestRIPEMD160(t *testing.T) {
 	c := newCrypto()
-	ic := &interop.Context{VM: vm.New()}
+	ic := &interop.Context{VM: vm.New(), Block: &block.Block{}}
 
 	t.Run("bad arg type", func(t *testing.T) {
 		require.Panics(t, func() {
@@ -103,7 +104,7 @@ func TestRIPEMD160(t *testing.T) {
 
 func TestMurmur32(t *testing.T) {
 	c := newCrypto()
-	ic := &interop.Context{VM: vm.New()}
+	ic := &interop.Context{VM: vm.New(), Block: &block.Block{}}
 
 	t.Run("bad arg type", func(t *testing.T) {
 		require.Panics(t, func() {
@@ -141,7 +142,7 @@ func testECDSAVerify(t *testing.T, curve NamedCurveHash) {
 		priv   *keys.PrivateKey
 		err    error
 		c      = newCrypto()
-		ic     = &interop.Context{VM: vm.New()}
+		ic     = &interop.Context{VM: vm.New(), Block: &block.Block{}}
 		actual stackitem.Item
 		hasher HashFunc
 	)
@@ -217,7 +218,7 @@ func testECDSAVerify(t *testing.T, curve NamedCurveHash) {
 func TestCryptoLib_VerifyWithED25519(t *testing.T) {
 	var (
 		c      = newCrypto()
-		ic     = &interop.Context{VM: vm.New()}
+		ic     = &interop.Context{VM: vm.New(), Block: &block.Block{}}
 		actual stackitem.Item
 		msg    = []byte("The quick brown fox jumps over the lazy dog")
 	)
