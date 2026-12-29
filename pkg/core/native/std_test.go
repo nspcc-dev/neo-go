@@ -140,6 +140,13 @@ func TestStdLibJSON(t *testing.T) {
 			})
 
 			require.Equal(t, stackitem.Make([]byte("42")), actual)
+
+			// Strings are escaped like in C#: uppercase hex digits, HTML-sensitive
+			// characters and non-ASCII characters are escaped.
+			require.NotPanics(t, func() {
+				actual = s.jsonSerialize(ic, []stackitem.Item{stackitem.Make("<a&b+'\u00e9")})
+			})
+			require.Equal(t, stackitem.Make([]byte(`"\u003Ca\u0026b\u002B\u0027\u00E9"`)), actual)
 		})
 
 		t.Run("Bad", func(t *testing.T) {

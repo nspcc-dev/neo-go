@@ -9,6 +9,7 @@ import (
 	gio "io"
 	"math/big"
 	"strconv"
+	"unicode/utf16"
 )
 
 // decoder is a wrapper around json.Decoder helping to mimic C# json decoder behavior.
@@ -165,17 +166,61 @@ func toJSON(data []byte, seen map[Item]sliceNoPointer, item Item) ([]byte, error
 	return data, nil
 }
 
-// itemToJSONString converts it to a string
-// in quotation marks with control characters escaped.
+// itemToJSONString converts it to a string in quotation marks, escaping
+// characters the same way as the C# node does (the default System.Text.Json
+// encoder): `"`, `\`, `\b`, `\f`, `\n`, `\r` and `\t` use short escapes,
+// every other control character, DEL, the HTML-sensitive characters `<`, `>`,
+// `&`, `'` and `+` as well as all non-ASCII characters are escaped as `\uXXXX`
+// with uppercase hex digits (surrogate pairs for astral characters).
 func itemToJSONString(it Item) ([]byte, error) {
 	s, err := ToString(it)
 	if err != nil {
 		return nil, err
 	}
-	data, _ := json.Marshal(s) // error never occurs because `ToString` checks for validity
+	data := make([]byte, 0, len(s)+2)
+	data = append(data, '"')
+	for _, r := range s { // `ToString` guarantees that s is valid UTF-8.
+		switch r {
+		case '"':
+			data = append(data, '\\', '"')
+		case '\\':
+			data = append(data, '\\', '\\')
+		case '\b':
+			data = append(data, '\\', 'b')
+		case '\f':
+			data = append(data, '\\', 'f')
+		case '\n':
+			data = append(data, '\\', 'n')
+		case '\r':
+			data = append(data, '\\', 'r')
+		case '\t':
+			data = append(data, '\\', 't')
+		case '<', '>', '&', '\'', '+':
+			data = appendUnicodeEscape(data, r)
+		default:
+			switch {
+			case r < 0x20 || r == 0x7f:
+				data = appendUnicodeEscape(data, r)
+			case r < 0x80:
+				data = append(data, byte(r))
+			case r > 0xffff: // surrogate pair
+				hi, lo := utf16.EncodeRune(r)
+				data = appendUnicodeEscape(data, hi)
+				data = appendUnicodeEscape(data, lo)
+			default:
+				data = appendUnicodeEscape(data, r)
+			}
+		}
+	}
+	return append(data, '"'), nil
+}
 
-	// ref https://github.com/neo-project/neo-modules/issues/375 and https://github.com/dotnet/runtime/issues/35281
-	return bytes.ReplaceAll(data, []byte{'+'}, []byte("\\u002B")), nil
+// appendUnicodeEscape appends r encoded as a `\uXXXX` JSON escape.
+func appendUnicodeEscape(data []byte, r rune) []byte {
+	const hex = "0123456789ABCDEF"
+	data = append(data, '\\', 'u')
+	data = append(data, hex[(r>>12)&0xf], hex[(r>>8)&0xf], hex[(r>>4)&0xf], hex[r&0xf])
+	return data
 }
 
 // FromJSON decodes an Item from JSON.

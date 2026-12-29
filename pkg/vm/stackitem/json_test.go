@@ -30,6 +30,33 @@ func getTestDecodeEncodeFunc(js string, needEncode bool, expected ...any) func(t
 	}
 }
 
+func TestToJSONStringEscaping(t *testing.T) {
+	// Strings are escaped the same way as by the C# node (System.Text.Json default encoder).
+	for item, expected := range map[string]string{
+		"<script>&'/\\+": `"\u003Cscript\u003E\u0026\u0027/\\\u002B"`,
+		"\u00e9":         `"\u00E9"`,
+		"\u4e16":         `"\u4E16"`,
+		"\U0001F600":     `"\uD83D\uDE00"`,
+		"\"\\\n\t":       `"\"\\\n\t"`,
+		"\b\f\r":         `"\b\f\r"`,
+		"\v":             `"\u000B"`,
+		"\x00\x1f":       `"\u0000\u001F"`,
+		"\x7f":           `"\u007F"`,
+		"/":              `"/"`,
+		"~":              `"~"`,
+	} {
+		data, err := ToJSON(Make([]byte(item)))
+		require.NoError(t, err)
+		require.Equal(t, expected, string(data))
+	}
+
+	m := NewMap()
+	m.Add(NewByteArray([]byte("<k&\u00e9")), NewBool(true))
+	data, err := ToJSON(m)
+	require.NoError(t, err)
+	require.Equal(t, `{"\u003Ck\u0026\u00E9":true}`, string(data))
+}
+
 func TestFromToJSON(t *testing.T) {
 	bigInt, ok := new(big.Int).SetString("28000000000000000000000", 10)
 	require.True(t, ok)
