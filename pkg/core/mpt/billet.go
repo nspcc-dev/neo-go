@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/nspcc-dev/neo-go/pkg/core/storage"
 	"github.com/nspcc-dev/neo-go/pkg/io"
@@ -189,20 +190,15 @@ func (b *Billet) putIntoHash(curr *HashNode, path []byte, val Node) (Node, error
 func (b *Billet) incrementRefAndStore(h util.Uint256, bs []byte) {
 	key := makeStorageKey(h)
 	if b.mode.RC() {
-		var (
-			err  error
-			data []byte
-			cnt  int32
-		)
+		var cnt int32
 		// An item may already be in store.
-		data, err = b.Store.Get(key)
+		data, err := b.Store.Get(key)
 		if err == nil {
 			cnt = int32(binary.LittleEndian.Uint32(data[len(data)-4:]))
 		}
 		cnt++
-		if len(data) == 0 {
-			data = append(bs, 1, 0, 0, 0, 0)
-		}
+		// Stored data may get persisted at any moment, so it must not be changed.
+		data = slices.Concat(bs, []byte{1, 0, 0, 0, 0})
 		binary.LittleEndian.PutUint32(data[len(data)-4:], uint32(cnt))
 		b.Store.Put(key, data)
 	} else {

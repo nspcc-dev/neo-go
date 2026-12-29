@@ -1,6 +1,8 @@
 package mpt
 
 import (
+	"bytes"
+	"fmt"
 	"testing"
 
 	"github.com/nspcc-dev/neo-go/internal/random"
@@ -324,6 +326,42 @@ func TestTrie_Flush(t *testing.T) {
 		actual, err := tr.Get([]byte(k))
 		require.NoError(t, err)
 		require.Equal(t, v, actual)
+	}
+}
+
+// Flush must not change values stored in the lower-level cache since they can be
+// persisted before the changes made by Flush are.
+func TestTrie_FlushLowerStore(t *testing.T) {
+	for _, mode := range []TrieMode{ModeLatest, ModeGC} {
+		t.Run(fmt.Sprintf("mode %d", mode), func(t *testing.T) {
+			lower := storage.NewMemCachedStore(storage.NewMemoryStore())
+			getNodes := func() map[string][]byte {
+				res := make(map[string][]byte)
+				lower.Seek(storage.SeekRange{Prefix: []byte{byte(storage.DataMPT)}}, func(k, v []byte) bool {
+					res[string(k)] = bytes.Clone(v)
+					return true
+				})
+				return res
+			}
+
+			tr := NewTrie(nil, mode, lower)
+			for i := range byte(16) {
+				require.NoError(t, tr.Put([]byte{i}, []byte{i % 4}))
+			}
+			tr.Flush(1)
+			expected := getNodes()
+
+			tr = NewTrie(NewHashNode(tr.StateRoot()), mode, storage.NewPrivateMemCachedStore(lower))
+			require.NoError(t, tr.Put([]byte{0}, []byte{1}))
+			require.NoError(t, tr.Delete([]byte{1}))
+			require.NoError(t, tr.Delete([]byte{4}))
+			tr.Flush(2)
+			require.Equal(t, expected, getNodes())
+
+			_, err := tr.Store.Persist()
+			require.NoError(t, err)
+			require.NotEqual(t, expected, getNodes())
+		})
 	}
 }
 

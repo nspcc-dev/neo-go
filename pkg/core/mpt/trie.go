@@ -451,20 +451,18 @@ func (t *Trie) updateRefCount(h util.Uint256, key []byte, index uint32) int32 {
 	if !t.mode.RC() {
 		panic("`updateRefCount` is called, but GC is disabled")
 	}
-	var data []byte
 	node := t.refcount[h]
 	cnt := node.initial
 	if cnt == 0 {
 		// A newly created item which may be in store.
-		var err error
-		data, err = getFromStore(key, t.mode, t.Store)
+		data, err := getFromStore(key, t.mode, t.Store)
 		if err == nil {
 			cnt = int32(binary.LittleEndian.Uint32(data[len(data)-4:]))
 		}
 	}
-	if len(data) == 0 {
-		data = append(node.bytes, 1, 0, 0, 0, 0)
-	}
+	// Both stored data and node.bytes may belong to the lower-level cache and get
+	// persisted at any moment, so they must not be changed.
+	data := slices.Concat(node.bytes, []byte{1, 0, 0, 0, 0})
 	cnt += node.refcount
 	switch {
 	case cnt < 0:
