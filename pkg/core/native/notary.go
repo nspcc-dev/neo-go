@@ -8,6 +8,7 @@ import (
 
 	"github.com/nspcc-dev/neo-go/pkg/config"
 	"github.com/nspcc-dev/neo-go/pkg/core/dao"
+	"github.com/nspcc-dev/neo-go/pkg/core/fee"
 	"github.com/nspcc-dev/neo-go/pkg/core/interop"
 	"github.com/nspcc-dev/neo-go/pkg/core/interop/contract"
 	"github.com/nspcc-dev/neo-go/pkg/core/interop/runtime"
@@ -88,43 +89,60 @@ func NewNotary() *Notary {
 		manifest.NewParameter("from", smartcontract.Hash160Type),
 		manifest.NewParameter("amount", smartcontract.IntegerType),
 		manifest.NewParameter("data", smartcontract.AnyType))
-	md := NewMethodAndPrice(n.onPayment, (1<<15)*vm.OpcodePriceMultiplier, callflag.States)
+	md := NewMethodAndPrice(n.onPayment, (1<<15)*vm.OpcodePriceMultiplier, callflag.States, config.HFDefault, config.HFIara)
+	n.AddMethod(md, desc)
+	md = NewMethodAndPrice(n.onPayment, 2*fee.DiskAccess, callflag.States, config.HFIara)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("lockDepositUntil", smartcontract.BoolType,
 		manifest.NewParameter("account", smartcontract.Hash160Type),
 		manifest.NewParameter("till", smartcontract.IntegerType))
-	md = NewMethodAndPrice(n.lockDepositUntil, (1<<15)*vm.OpcodePriceMultiplier, callflag.States)
+	md = NewMethodAndPrice(n.lockDepositUntil, (1<<15)*vm.OpcodePriceMultiplier, callflag.States, config.HFDefault, config.HFIara)
+	n.AddMethod(md, desc)
+	md = NewMethodAndPrice(n.lockDepositUntil, fee.DiskAccess, callflag.States, config.HFIara)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("withdraw", smartcontract.BoolType,
 		manifest.NewParameter("from", smartcontract.Hash160Type),
 		manifest.NewParameter("to", smartcontract.Hash160Type))
-	md = NewMethodAndPriceDeferrable(n.withdrawDeferrable, (1<<15)*vm.OpcodePriceMultiplier, callflag.All)
+	md = NewMethodAndPriceDeferrable(n.withdrawDeferrable, (1<<15)*vm.OpcodePriceMultiplier, callflag.All, config.HFDefault, config.HFIara)
+	n.AddMethod(md, desc)
+	md = NewMethodAndPriceDeferrable(n.withdrawDeferrable, fee.DiskAccess, callflag.All, config.HFIara)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("balanceOf", smartcontract.IntegerType,
 		manifest.NewParameter("account", smartcontract.Hash160Type))
-	md = NewMethodAndPrice(n.balanceOf, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
+	md = NewMethodAndPrice(n.balanceOf, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates, config.HFDefault, config.HFIara)
+	n.AddMethod(md, desc)
+	md = NewMethodAndPrice(n.balanceOf, fee.DiskAccess, callflag.ReadStates, config.HFIara)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("expirationOf", smartcontract.IntegerType,
 		manifest.NewParameter("account", smartcontract.Hash160Type))
-	md = NewMethodAndPrice(n.expirationOf, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
+	md = NewMethodAndPrice(n.expirationOf, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates, config.HFDefault, config.HFIara)
+	n.AddMethod(md, desc)
+	md = NewMethodAndPrice(n.expirationOf, fee.DiskAccess, callflag.ReadStates, config.HFIara)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("verify", smartcontract.BoolType,
 		manifest.NewParameter("signature", smartcontract.ByteArrayType))
-	md = NewMethodAndPrice(n.verify, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
+	md = NewMethodAndPrice(n.verify, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates, config.HFDefault, config.HFIara)
+	n.AddMethod(md, desc)
+	md = NewMethodAndPrice(n.verify, 2*fee.DiskAccess, callflag.ReadStates, config.HFIara)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("getMaxNotValidBeforeDelta", smartcontract.IntegerType)
-	md = NewMethodAndPrice(n.getMaxNotValidBeforeDelta, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates)
+	md = NewMethodAndPrice(n.getMaxNotValidBeforeDelta, (1<<15)*vm.OpcodePriceMultiplier, callflag.ReadStates, config.HFDefault, config.HFIara)
+	n.AddMethod(md, desc)
+	md = NewMethodAndPrice(n.getMaxNotValidBeforeDelta, fee.DiskAccess, callflag.ReadStates, config.HFIara)
 	n.AddMethod(md, desc)
 
 	desc = NewDescriptor("setMaxNotValidBeforeDelta", smartcontract.VoidType,
 		manifest.NewParameter("value", smartcontract.IntegerType))
-	md = NewMethodAndPrice(n.setMaxNotValidBeforeDelta, (1<<15)*vm.OpcodePriceMultiplier, callflag.States)
+	md = NewMethodAndPrice(n.setMaxNotValidBeforeDelta, (1<<15)*vm.OpcodePriceMultiplier, callflag.States, config.HFDefault, config.HFIara)
+	md.CommitteeOnly = true
+	n.AddMethod(md, desc)
+	md = NewMethodAndPrice(n.setMaxNotValidBeforeDelta, 3*fee.DiskAccess, callflag.States, config.HFIara)
 	md.CommitteeOnly = true
 	n.AddMethod(md, desc)
 
@@ -276,9 +294,14 @@ func (n *Notary) onPayment(ic *interop.Context, args []stackitem.Item) stackitem
 // lockDepositUntil updates the chain's height until which the deposit is locked.
 func (n *Notary) lockDepositUntil(ic *interop.Context, args []stackitem.Item) stackitem.Item {
 	addr := toUint160(args[0])
-	ok, err := runtime.CheckHashedWitness(ic, addr)
+	ok, rulesCount, err := runtime.CheckHashedWitnessWithRulesCount(ic, addr)
 	if err != nil {
 		panic(fmt.Errorf("failed to check witness for %s: %w", addr.StringBE(), err))
+	}
+	if ic.IsHardforkEnabled(config.HFIara) {
+		if err := ic.VM.AddFemtoGas(ic.BaseExecFee() * fee.CheckWitnessPricePerRule * int64(rulesCount)); err != nil {
+			panic(err)
+		}
 	}
 	if !ok {
 		return stackitem.NewBool(false)
@@ -305,9 +328,14 @@ func (n *Notary) lockDepositUntil(ic *interop.Context, args []stackitem.Item) st
 // withdrawDeferrable sends all deposited GAS for "from" address to "to" address.
 func (n *Notary) withdrawDeferrable(ic *interop.Context, args []stackitem.Item, popArgsPushRes func(res stackitem.Item)) {
 	from := toUint160(args[0])
-	ok, err := runtime.CheckHashedWitness(ic, from)
+	ok, rulesCount, err := runtime.CheckHashedWitnessWithRulesCount(ic, from)
 	if err != nil {
 		panic(fmt.Errorf("failed to check witness for %s: %w", from.StringBE(), err))
+	}
+	if ic.IsHardforkEnabled(config.HFIara) {
+		if err := ic.VM.AddFemtoGas(ic.BaseExecFee() * fee.CheckWitnessPricePerRule * int64(rulesCount)); err != nil {
+			panic(err)
+		}
 	}
 	if !ok {
 		popArgsPushRes(stackitem.NewBool(false))
@@ -411,6 +439,11 @@ func (n *Notary) verify(ic *interop.Context, args []stackitem.Item) stackitem.It
 	notaries, err := n.GetNotaryNodes(ic.DAO)
 	if err != nil {
 		panic(fmt.Errorf("failed to get notary nodes: %w", err))
+	}
+	if ic.IsHardforkEnabled(config.HFIara) {
+		if err := ic.VM.AddFemtoGas(ic.BaseExecFee() * fee.ECDSAVerifyPostHuyao * int64(len(notaries))); err != nil {
+			panic(err)
+		}
 	}
 	shash := hash.NetSha256(uint32(ic.Network), tx)
 	var verified bool

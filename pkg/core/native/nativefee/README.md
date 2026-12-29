@@ -70,3 +70,21 @@ Prices apply from Iara. CPU coefficients use ×1000 NOP precision.
 `N` is the number of storage items deleted from the contract's storage. The
 per-item fee charges for cleanup work even if execution later faults and the
 deletions are rolled back.
+
+### Notary
+
+`W = fee.CheckWitnessPricePerRule * r`, where `r` is the number of evaluated
+witness rules.
+`V = fee.ECDSAVerifyPostHuyao * k`, where `k` is the number of designated
+notary nodes. The full fee is charged before signature verification.
+
+| Method | Fee model | Basis |
+| --- | ---: | --- |
+| `onNEP17Payment` | `2 * S` | Deposit lookup/update and Policy `NotaryAssisted` attribute fee lookup. |
+| `lockDepositUntil` | `S + W` | Deposit lookup/update and witness check. |
+| `withdraw` | `S + W` | Deposit lookup/deletion and witness check. |
+| `balanceOf` | `S` | Deposit lookup. |
+| `expirationOf` | `S` | Deposit lookup. |
+| `verify` | `2 * S + V` | Payer deposit and designated notary nodes lookups; signature verification fee covers all designated keys. |
+| `getMaxNotValidBeforeDelta` | `S` | Parameter lookup. |
+| `setMaxNotValidBeforeDelta` | `3 * S` | Committee lookup, Policy `MaxValidUntilBlockIncrement` lookup and parameter update. |
