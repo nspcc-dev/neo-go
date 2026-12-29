@@ -24,8 +24,9 @@ type decoder struct {
 	bestIntPrecision bool
 }
 
-// MaxAllowedInteger is the maximum integer allowed to be encoded.
-const MaxAllowedInteger = 2<<53 - 1
+// MaxAllowedInteger is the maximum integer allowed to be encoded. It matches
+// the safe integer bound of the C# node (JNumber.MAX_SAFE_INTEGER).
+const MaxAllowedInteger = 1<<53 - 1
 
 // MaxJSONDepth is the maximum allowed nesting level of an encoded/decoded JSON.
 const MaxJSONDepth = 10
