@@ -139,6 +139,9 @@ ID (corresponds to `SessionEnabled: true`) or as a set of traversed iterator val
 up to `DefaultMaxIteratorResultItems` packed into array (corresponds to
 `SessionEnabled: false`).
 
+The `invokedcontracts` field of invocation diagnostics is an array of invocation
+trees, while the C# node returns a single tree object.
+
 ##### `getcontractstate`
 
 It's possible to get non-native contract state by its ID, unlike with C# node where

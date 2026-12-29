@@ -32,6 +32,27 @@ type InvokeDiag struct {
 	Invocations []*invocations.Tree `json:"invokedcontracts"`
 }
 
+// UnmarshalJSON implements the json.Unmarshaler interface. NeoGo returns
+// invokedcontracts as an array of trees, C# node returns the tree itself.
+func (d *InvokeDiag) UnmarshalJSON(data []byte) error {
+	var aux struct {
+		Changes     []dboper.Operation `json:"storagechanges"`
+		Invocations json.RawMessage    `json:"invokedcontracts"`
+	}
+	if err := json.Unmarshal(data, &aux); err != nil {
+		return err
+	}
+	*d = InvokeDiag{Changes: aux.Changes}
+	if len(aux.Invocations) == 0 {
+		return nil
+	}
+	if aux.Invocations[0] == '{' {
+		d.Invocations = []*invocations.Tree{new(invocations.Tree)}
+		return json.Unmarshal(aux.Invocations, d.Invocations[0])
+	}
+	return json.Unmarshal(aux.Invocations, &d.Invocations)
+}
+
 type invokeAux struct {
 	State          string                    `json:"state"`
 	GasConsumed    int64                     `json:"gasconsumed,string"`
