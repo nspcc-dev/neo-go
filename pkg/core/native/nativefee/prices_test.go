@@ -82,6 +82,7 @@ type depGenerator struct {
 
 var staticGenerators = map[string]func(t *testing.T, nopNs float64) float64{
 	nativenames.Management + ".IsContract": genManagementIsContract,
+	nativenames.Oracle + ".Verify":         genOracleVerify,
 }
 
 func combineRows(t *testing.T, deps []depGenerator, nopNs float64) (header []string, rows []feebench.Sample) {
