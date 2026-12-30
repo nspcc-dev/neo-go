@@ -6,6 +6,7 @@ contract method prices.
 ## Content and format
 
 - `management_test.go` contains ContractManagement benchmark generators.
+- `std_test.go` contains StdLib benchmark generators.
 - `bench_test.go` sets up native contract benchmark contexts.
 - `prices_test.go` measures the NOP baseline and writes the generated CSV files.
 - `benchmark_results/<contract>/<method>.csv` contains measurements for one
@@ -24,6 +25,10 @@ divided by the NOP execution time. Other columns describe the measured parameter
 | `manifestsize` | Serialized JSON manifest size in bytes, varied through its name length. |
 | `groupcount`, `permissioncount`, `standardcount`, `trustcount` | Corresponding manifest entries. |
 | `methodcount`, `eventcount`, `paramcount` | ABI methods, events, or method parameters. |
+| `serializedsize` | Byte length of the binary or JSON representation: output for serialization, input for deserialization. |
+| `base` | Numeral system for `itoa` and `atoi`: `10` or `16`. |
+| `datalen` | Input length in bytes; for `memoryCompare`, length of each array; for `memorySearch`, length of `mem`. |
+| `separatorlen` | Separator length in bytes for `stringSplit`. |
 
 Parameter sweeps vary one input at a time. `GetContract` also includes a case with
 the maximum permission count and the largest NEF that fits the remaining size

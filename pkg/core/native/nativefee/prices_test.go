@@ -50,6 +50,69 @@ func TestGenerateNativePriceCSV(t *testing.T) {
 }
 
 var dynamicGenerators = map[string][]depGenerator{
+	nativenames.StdLib + ".Itoa": {
+		{"base", genStdItoaBase},
+	},
+	nativenames.StdLib + ".Atoi": {
+		{"base", genStdAtoiBase},
+	},
+	nativenames.StdLib + ".Serialize": {
+		{"serializedsize", genStdSerializeSize},
+	},
+	nativenames.StdLib + ".Deserialize": {
+		{"serializedsize", genStdDeserializeSize},
+	},
+	nativenames.StdLib + ".JsonSerialize": {
+		{"serializedsize", genStdJSONSerializeSize},
+	},
+	nativenames.StdLib + ".JsonDeserialize": {
+		{"serializedsize", genStdJSONDeserializeSize},
+	},
+	nativenames.StdLib + ".Base64Encode": {
+		{"datalen", genStdBase64EncodeDataLen},
+	},
+	nativenames.StdLib + ".Base64Decode": {
+		{"datalen", genStdBase64DecodeDataLen},
+	},
+	nativenames.StdLib + ".Base64UrlEncode": {
+		{"datalen", genStdBase64URLEncodeDataLen},
+	},
+	nativenames.StdLib + ".Base64UrlDecode": {
+		{"datalen", genStdBase64URLDecodeDataLen},
+	},
+	nativenames.StdLib + ".Base58Encode": {
+		{"datalen", genStdBase58EncodeDataLen},
+	},
+	nativenames.StdLib + ".Base58Decode": {
+		{"datalen", genStdBase58DecodeDataLen},
+	},
+	nativenames.StdLib + ".Base58CheckEncode": {
+		{"datalen", genStdBase58CheckEncodeDataLen},
+	},
+	nativenames.StdLib + ".Base58CheckDecode": {
+		{"datalen", genStdBase58CheckDecodeDataLen},
+	},
+	nativenames.StdLib + ".HexEncode": {
+		{"datalen", genStdHexEncodeDataLen},
+	},
+	nativenames.StdLib + ".HexDecode": {
+		{"datalen", genStdHexDecodeDataLen},
+	},
+	nativenames.StdLib + ".MemoryCompare": {
+		{"datalen", genStdMemoryCompareDataLen},
+	},
+	nativenames.StdLib + ".MemorySearch": {
+		{"datalen", genStdMemorySearchDataLen},
+	},
+	nativenames.StdLib + ".StringSplit": {
+		{"datalen", func(t *testing.T, nopNs float64) []feebench.Sample {
+			return append(genStdStringSplitEmptyEntriesDataLen(t, nopNs), genStdStringSplitNonEmptyEntriesDataLen(t, nopNs)...)
+		}},
+		{"separatorlen", genStdStringSplitSeparatorLen},
+	},
+	nativenames.StdLib + ".StrLen": {
+		{"datalen", genStdStrLen},
+	},
 	nativenames.Management + ".GetContract": {
 		{"nefsize", genManagementGetContractNEFSize},
 		{"refsdelta", func(t *testing.T, nopNs float64) []feebench.Sample {
